@@ -259,6 +259,8 @@ static char *sysnames[] = {
 };
 
 #ifdef RECBLK
+// 启动包进程（CAP_BOOT_BUNDLE）的最小权限系统调用白名单：
+// 限制驱动、监护程序与 RecFS 在挂载前及运行期仅可访问必要接口，禁止调用普通文件系统接口。
 static int
 boot_syscall_allowed(int num)
 {
@@ -292,6 +294,7 @@ syscall(void)
 
   num = p->trapframe->a7;
 #ifdef RECBLK
+  // 对持 CAP_BOOT_BUNDLE 的服务进程强制执行最小权限白名单过滤
   if ((p->caps & CAP_BOOT_BUNDLE) && !boot_syscall_allowed(num)) {
     p->trapframe->a0 = -1;
     return;

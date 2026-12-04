@@ -37,6 +37,7 @@ kvminit()
   // virtio mmio disk interface
   kvmmap(VIRTIO0_V, VIRTIO0, PGSIZE, PTE_R | PTE_W);
 #ifdef RECBLK
+  // 映射辅助原始卷 VIRTIO1（RecFS）的内核 MMIO 寄存器页
   kvmmap(VIRTIO1_V, VIRTIO1, PGSIZE, PTE_R | PTE_W);
 #endif
   #endif
@@ -83,6 +84,7 @@ kvminit()
   kvmmap(KERNBASE, KERNBASE, (uint64)etext - KERNBASE, PTE_R | PTE_X);
   // map kernel data and the physical RAM we'll make use of.
 #ifdef RECBLK
+  // 将嵌入内核的只读启动包段单独按只读（PTE_R）映射，防止内核态意外篡改服务 ELF 镜像
   uint64 bundle = (uint64)bootbundle_start;
   uint64 after_bundle = (uint64)bootbundle_end;
   if (bundle > (uint64)etext)

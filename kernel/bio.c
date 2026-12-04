@@ -93,6 +93,7 @@ bget(uint dev, uint sectorno)
       return b;
     }
   }
+  // 无空闲缓冲槽时安全释放锁返回空指针，避免原版直接 panic 导致无法优雅降级
   release(&bcache.lock);
   return 0;
 }
@@ -106,6 +107,7 @@ bread(uint dev, uint sectorno) {
   if (!b)
     return 0;
   if (!b->valid) {
+    // 读盘失败时保持 b->valid = 0，释放睡眠锁和引用计数，绝不发布脏缓冲给上层
     int result = disk_read(b);
     if (result < 0) {
       printf("FAT32_READ_ERROR sector=%d status=%d\n", sectorno, result);
@@ -118,6 +120,7 @@ bread(uint dev, uint sectorno) {
   return b;
 }
 
+// 将缓冲块写回磁盘并向上返回错误码；写失败时废弃有效位避免后续误读陈旧内容
 // Write b's contents to disk.  Must be locked.
 int
 bwrite(struct buf *b) {
@@ -170,6 +173,7 @@ bunpin(struct buf *b) {
 
 
 
+// 统计当前块缓存中引用计数非零的活跃缓冲块数量（用于 F08/F09 资源归零校验）
 uint
 bcache_busy(void)
 {

@@ -1,3 +1,11 @@
+// blkdev.c —— 内核块设备代理、代际权限管理与八态热恢复状态机核心实现
+//
+// 核心职责：
+// 1. 为每块 VirtIO-MMIO 现代设备维护 FIFO 逻辑请求队列与写数据副本（跨驱动重启存活）；
+// 2. 按 (proc*, epoch) 严格鉴权用户态驱动实例，向其映射独立 MMIO 与 3 页固定 DMA 池；
+// 3. 在驱动退出或超时后依次执行 FREEZING -> REVOKING(撤销映射+TLB确认) -> RESETTING(STATUS=0)
+//    -> STARTING(拉起新一代并探测) -> REPLAYING(原序重放未决请求) -> READY / UNAVAILABLE；
+// 4. 输出统一 JSONL 格式的 [EVT] 审计事件，供宿主机自动验收与三组对照实验核查。
 #include "include/types.h"
 #include "include/param.h"
 #include "include/riscv.h"
@@ -12,72 +20,78 @@
 #include "include/virtio_modern.h"
 #include "include/vm.h"
 
+// 时间预算与重试上限常量（基于 QEMU virt 10 MHz 共享时钟基准）
 // QEMU virt has a 10 MHz timebase shared by all harts.
-#define REQUEST_BUDGET 20000000UL
-#define RESET_BUDGET    4000000UL
-#define MAX_ATTEMPTS    3
-#define DMA_PAGES       3
+#define REQUEST_BUDGET 20000000UL  // 单笔请求或启动探测超时预算（约 2 秒）
+#define RESET_BUDGET    4000000UL  // 硬件写 STATUS=0 复位确认超时预算（约 0.4 秒）
+#define MAX_ATTEMPTS    3          // 单笔请求或连续启动失败的最大尝试次数上限
+#define DMA_PAGES       3          // 每代驱动固定占用的 DMA 物理页数（desc/used/data）
 
+// 单代驱动实例独占的 3 页物理 DMA 缓冲池
 struct dma_pool {
-  void *desc;
-  void *used;
-  void *data;
+  void *desc; // 描述符表 + avail 环 + 请求头/状态字物理页
+  void *used; // used 环物理页
+  void *data; // 4KB 块数据传输物理页
 };
 
+// 内核代理队列中的一笔逻辑块请求（分配于内核直接映射页，跨核/跨进程安全访问）
 struct blk_request {
-  struct blk_req_msg msg;
-  struct blk_request *next;
-  void *data;
-  int status;
-  int done;
+  struct blk_req_msg msg;   // 发送给用户态驱动的请求元数据（含稳定 request_id 与 attempt）
+  struct blk_request *next; // 设备 FIFO 队列后继指针
+  void *data;               // 内核保管的读写数据页（写请求保存原副本以支持重放）
+  int status;               // 最终结算结果码（BLK_RES_*）
+  int done;                 // 结算完成标志（置 1 后唤醒睡眠中的请求发起方）
 };
 
+// 单个块设备的代理队列与恢复状态机控制块
+// 锁序约定：设备锁 d->lock 保护整个恢复状态与队列；若需同时获取进程锁，必须先持 d->lock 再持 p->lock。
 // One device lock covers both recovery and its entire proxy queue. Proc
 // locks are acquired below it, and sleep atomically releases the device lock.
 struct blk_device {
-  struct spinlock lock;
-  struct dma_pool dma;
-  struct blk_request *head;
-  struct blk_request *tail;
-  struct proc *owner;
-  uint64 addr;
-  uint64 phys_addr;
-  uint64 capacity;
-  uint64 next_id;
-  uint64 deadline;
-  uint64 recovery_start;
-  uint64 recovery_time;
-  uint32 epoch;
-  uint32 state;
-  uint32 queued;
-  uint32 retired;
-  uint32 quarantined;
-  uint32 freed;
-  uint32 rejected;
-  uint32 recoveries;
-  uint32 startup_failures;
-  int id;
-  int owner_pid;
-  int taken;
-  int irq;
-  int probe;
-  int in_recovery;
+  struct spinlock lock;        // 保护本设备全部状态、代际、DMA 池与请求队列
+  struct dma_pool dma;         // 当前代际绑定的 3 页物理 DMA 池
+  struct blk_request *head;    // FIFO 队首（即当前在途或待重放的逻辑请求）
+  struct blk_request *tail;    // FIFO 队尾
+  struct proc *owner;          // 当前绑定且存活的驱动进程指针（撤销后置 0）
+  uint64 addr;                 // 设备 MMIO 寄存器内核态虚拟基址
+  uint64 phys_addr;            // 设备 MMIO 寄存器物理基址（用于映射给驱动用户态）
+  uint64 capacity;             // 已探测确认的磁盘总扇区数
+  uint64 next_id;              // 单调递增逻辑请求号分配器
+  uint64 deadline;             // 当前在途请求/启动探测的超时截止时间戳（0 表示不计时）
+  uint64 recovery_start;       // 最近一次故障冻结起始时间（用于统计恢复窗口耗时）
+  uint64 recovery_time;        // 最近一次成功热恢复的总耗时（时钟周期）
+  uint32 epoch;                // 驱动代际号（每次 spawn 新驱动严格递增）
+  uint32 state;                // 八态恢复状态机当前值（enum blkdev_state）
+  uint32 queued;               // 队列中尚未结算的请求总数
+  uint32 retired;              // 当前已退役、等待硬件复位确认的 DMA 页数
+  uint32 quarantined;          // 因复位超时未获确认而永久隔离的 DMA 页数
+  uint32 freed;                // 历史累计经复位确认后安全回收的退役 DMA 页总数
+  uint32 rejected;             // 累计拒绝的旧代际/旧尝试/非法完成消息数
+  uint32 recoveries;           // 累计成功完成热恢复次数
+  uint32 startup_failures;     // 连续启动阶段失败计数（达到 MAX_ATTEMPTS 转入 UNAVAILABLE）
+  int id;                      // 设备编号（0: 主盘 FAT32, 1: 辅助盘 RecFS）
+  int owner_pid;               // 最近绑定驱动的 PID（供监护进程回收僵尸态及监控展示）
+  int taken;                   // 1 表示队首请求已被当前驱动经 drv_recv 取走执行
+  int irq;                     // 内核软件中断锁存位图（桥接硬中断与用户态 drv_wait_irq）
+  int probe;                   // 启动探测子状态：0=未协商, 1=待发探测读, 2=探测读在途
+  int in_recovery;             // 防重入标志：确保同一设备同一时刻仅有一个恢复流程在执行
 #ifdef REC_BLK_FAULTS
-  int arm;
-  int stall_reset;
-  int policy;
-  int manual_wait;
+  int arm;                     // 实验构建：一次性挂载到下一笔匹配请求的故障模式
+  int stall_reset;             // 实验构建：模拟设备硬件复位不确认（F07）
+  int policy;                  // 实验构建：恢复对照策略（手动重启/放弃在途/自动重放）
+  int manual_wait;             // 实验构建：手动重启对照模式下等待 Ctrl-R 放行标志
 #endif
 };
 
-static struct blk_device devices[BLK_DEVICES];
-static struct spinlock monitor_lock;
-static struct spinlock event_lock;
-static uint32 events;
-static uint32 sequence;
-static int raw_pid;
-static int raw_dead_pid;
+static struct blk_device devices[BLK_DEVICES]; // 系统管理的块设备控制块数组
+static struct spinlock monitor_lock;           // 保护监护事件位图与 RecFS 服务 PID
+static struct spinlock event_lock;             // 串行化 [EVT] JSONL 串口审计事件输出
+static uint32 events;                          // 通知 drvinit 监护程序的事件位图
+static uint32 sequence;                        // 全局单调递增的客体事件序号
+static int raw_pid;                            // 当前活跃的 RecFS 服务进程 PID
+static int raw_dead_pid;                       // 已退出待监护进程回收的 RecFS 服务 PID
 
+// 将无符号 64 位整数格式化为十进制字符串（无堆分配，供串口事件输出使用）
 static char *
 decimal(char buf[21], uint64 value)
 {
@@ -90,6 +104,7 @@ decimal(char buf[21], uint64 value)
   return end;
 }
 
+// 向串口输出结构化 JSONL 审计事件（须在持有 d->lock 时调用以读取一致的队首与代际）
 static void
 write_event(struct blk_device *d, char *name, int status, uint32 pages,
             struct blk_cpl_msg *received)
@@ -111,12 +126,14 @@ write_event(struct blk_device *d, char *name, int status, uint32 pages,
   release(&event_lock);
 }
 
+// 输出不带外部完成消息载荷的常规设备状态事件
 static void
 event(struct blk_device *d, char *name, int status, uint32 pages)
 {
   write_event(d, name, status, pages, 0);
 }
 
+// 置位指定事件槽并唤醒阻塞在 sys_drv_wait_evt 的监护进程 drvinit
 static void
 notify_monitor(int id)
 {
@@ -126,6 +143,7 @@ notify_monitor(int id)
   release(&monitor_lock);
 }
 
+// 串口中断输入拦截钩子：在手动重启对照实验中由 Ctrl-R (0x12) 放行新驱动拉起
 int
 blk_console_control(int c)
 {
@@ -149,12 +167,14 @@ blk_console_control(int c)
   return 0;
 }
 
+// 校验设备索引是否在合法范围 [0, BLK_DEVICES) 内
 static int
 valid_dev(int id)
 {
   return id >= 0 && id < BLK_DEVICES;
 }
 
+// 判断设备是否处于允许当前驱动实例收发请求或处理中断的活动状态
 static int
 active(struct blk_device *d)
 {
@@ -162,6 +182,7 @@ active(struct blk_device *d)
          d->state == DEV_STARTING;
 }
 
+// 严格鉴权进程 p 是否为设备 d 当前有效代际的唯一合法驱动实例（内核态强校验，防伪造代际）
 static int
 driver_matches(struct blk_device *d, struct proc *p)
 {
@@ -169,6 +190,7 @@ driver_matches(struct blk_device *d, struct proc *p)
          p->blk_epoch == d->epoch && p == d->owner;
 }
 
+// 在持有 d->lock 时进一步确认驱动进程未被标记 killed 且仍处于有效活动期
 static int
 driver_running(struct blk_device *d, struct proc *p)
 {
@@ -178,6 +200,7 @@ driver_running(struct blk_device *d, struct proc *p)
   return !killed && driver_matches(d, p) && active(d);
 }
 
+// 驱动阻塞等待辅助函数：在检查 killed 到进入 SLEEPING 期间持续持 p->lock，避免漏唤醒
 static int
 wait_driver(struct blk_device *d, struct proc *p, void *chan)
 {
@@ -195,6 +218,7 @@ wait_driver(struct blk_device *d, struct proc *p, void *chan)
   return 0;
 }
 
+// 带边界检查的安全用户态读入（用于驱动与监控系统调用参数读取）
 static int
 read_user(struct proc *p, void *dst, uint64 addr, uint n)
 {
@@ -203,6 +227,7 @@ read_user(struct proc *p, void *dst, uint64 addr, uint n)
   return copyin(p->pagetable, dst, addr, n);
 }
 
+// 带边界检查的安全用户态写出（用于向驱动下发请求或向 drvtop 回传快照）
 static int
 write_user(struct proc *p, uint64 addr, void *src, uint n)
 {
@@ -211,6 +236,7 @@ write_user(struct proc *p, uint64 addr, void *src, uint n)
   return copyout(p->pagetable, addr, src, n);
 }
 
+// 释放单代驱动的 3 页 DMA 物理内存并清零指针（仅在硬件复位确认后或启动失败回滚时调用）
 static void
 dma_free(struct dma_pool *dma)
 {
@@ -223,6 +249,7 @@ dma_free(struct dma_pool *dma)
   memset(dma, 0, sizeof(*dma));
 }
 
+// 为新一代驱动分配并清零 3 页独立的物理 DMA 页（desc/used/data）
 static int
 dma_alloc(struct dma_pool *dma)
 {
@@ -239,6 +266,7 @@ dma_alloc(struct dma_pool *dma)
   return 0;
 }
 
+// 内核启动阶段初始化所有块设备代理锁及 VIRTIO0/VIRTIO1 的物理与虚拟 MMIO 基址
 void
 blk_init(void)
 {
@@ -253,6 +281,7 @@ blk_init(void)
   }
 }
 
+// 启动包装载回调：仅向新驱动的用户页表映射受限 MMIO 页与 3 页本代 DMA 池，并绑定代际身份
 static int
 bind_driver(struct proc *p, void *arg)
 {
@@ -274,6 +303,7 @@ bind_driver(struct proc *p, void *arg)
   return 0;
 }
 
+// 结算队首逻辑请求：摘离 FIFO 队首、重置下一笔请求超时预算并唤醒等待中的上层调用方
 static void
 finish_head(struct blk_device *d, int status)
 {
@@ -289,6 +319,8 @@ finish_head(struct blk_device *d, int status)
   wakeup(r);
 }
 
+// 将设备降级转入 UNAVAILABLE 终态：永久隔离未获复位确认的退役 DMA 页并结算全部等待请求
+// 对已进入过尝试（attempt>0）的非读请求保守返回 BLK_RES_UNKNOWN，防止上层误判未落盘。
 static void
 unavailable(struct blk_device *d, int status)
 {
@@ -306,6 +338,7 @@ unavailable(struct blk_device *d, int status)
   wakeup(d);
 }
 
+// 触发故障冻结（DEV_FREEZING）：标记旧代 DMA 页为退役固定态、向旧驱动置 killed 并通知监护进程
 static void
 freeze(struct blk_device *d, int reason)
 {
@@ -330,6 +363,9 @@ freeze(struct blk_device *d, int reason)
   notify_monitor(d->id);
 }
 
+// 进程退出统一钩子（由 proc.c:exit() 调用）：
+// 1. 若为当前绑定块驱动：进入冻结并立即从用户页表解除 MMIO/DMA 映射，切入 DEV_REVOKING；
+// 2. 若为 RecFS 原始卷服务：记录待回收 PID 并唤醒 drvinit 重启服务。
 void
 blk_proc_exit(struct proc *p)
 {
@@ -363,6 +399,7 @@ blk_proc_exit(struct proc *p)
   }
 }
 
+// 时钟中断周期回调：检查各设备在途请求或启动探测是否超过 REQUEST_BUDGET，超时则冻结触发恢复
 void
 blk_tick(void)
 {
@@ -376,6 +413,7 @@ blk_tick(void)
   }
 }
 
+// PLIC 块设备中断上半部：先向硬件确认电平中断防止中断风暴，再置软件锁存位唤醒驱动
 void
 blk_irq(int id)
 {
@@ -396,6 +434,7 @@ blk_irq(int id)
   release(&d->lock);
 }
 
+// 阻塞等待指定设备首次就绪（DEV_READY）或彻底降级（DEV_UNAVAILABLE），用于启动挂载同步
 int
 blk_wait_ready(int id)
 {
@@ -410,6 +449,7 @@ blk_wait_ready(int id)
   return result;
 }
 
+// 校验块操作类型与扇区数量是否符合协议上限（FLUSH 必须为 0 扇区，读写为 1..BLK_MAX_SECTORS）
 static int
 io_valid(uint op, uint sectors)
 {
@@ -419,6 +459,8 @@ io_valid(uint op, uint sectors)
          sectors > 0 && sectors <= BLK_MAX_SECTORS;
 }
 
+// 内核块代理同步 I/O 入口（供 FAT32/bcache 与 RecFS 原始卷调用）：
+// 分配跨进程可见的直接映射请求与写副本页，入队等待当前或重放后的驱动结算。
 int
 blk_io(int id, uint op, uint64 lba, uint sectors, void *buffer)
 {
@@ -478,6 +520,7 @@ blk_io(int id, uint op, uint64 lba, uint sectors, void *buffer)
   return status;
 }
 
+// 拉起或重启 RecFS 持久回执服务（仅当辅助盘 1 就绪且先回收旧服务僵尸进程后执行）
 static int
 spawn_raw(void)
 {
@@ -506,6 +549,8 @@ spawn_raw(void)
   return result;
 }
 
+// sys_drv_spawn(id)：供监护进程（CAP_DRV_MGR）从内核只读启动包拉起新一代块驱动或 RecFS 服务
+// 拉起块驱动前确认设备处于复位态（STATUS==0）、分配/校验 DMA 池并递增代际号 epoch。
 uint64
 sys_drv_spawn(void)
 {
@@ -557,6 +602,7 @@ sys_drv_spawn(void)
   return pid;
 }
 
+// sys_drv_wait_evt()：供监护进程 drvinit 阻塞等待下一个设备故障事件或 RecFS 退出事件
 uint64
 sys_drv_wait_evt(void)
 {
@@ -573,6 +619,9 @@ sys_drv_wait_evt(void)
   return id;
 }
 
+// sys_drv_recover(id)：在可调度进程上下文执行核心热恢复流水线
+// 严格顺序：等旧驱动退出并回收 -> 全核同步 TLB Shootdown -> 写 STATUS=0 并轮询确认复位
+//          -> 先为下一代分配互斥新 DMA 池再释放退役旧 DMA 页 -> 转入 DEV_STARTING（或对照策略）。
 uint64
 sys_drv_recover(void)
 {
@@ -677,6 +726,9 @@ sys_drv_recover(void)
   return 0;
 }
 
+// sys_drv_ready(phase, cfg_addr)：驱动启动两阶段握手接口
+// phase=0：内核向新驱动下发本代 DMA 物理基址与 epoch；
+// phase=1：驱动协商 VirtIO v2 完毕后上报参数，内核逐项核验寄存器状态与容量，随后开放扇区 0 探测读。
 uint64
 sys_drv_ready(void)
 {
@@ -721,6 +773,7 @@ sys_drv_ready(void)
   return result;
 }
 
+// 判断当前设备是否有一笔待驱动取走的探测读或代理队首逻辑请求
 static int
 may_receive(struct blk_device *d)
 {
@@ -729,6 +782,8 @@ may_receive(struct blk_device *d)
           d->head && !d->taken);
 }
 
+// sys_drv_recv(msg_addr)：用户态驱动阻塞领取下一笔请求（启动探测读或队首正常/重放请求）
+// 领取写请求时由内核将代理保管的原数据副本拷贝到本代 DMA 数据页，并递增 attempt。
 uint64
 sys_drv_recv(void)
 {
@@ -784,6 +839,7 @@ sys_drv_recv(void)
   return result;
 }
 
+// sys_drv_wait_irq()：用户态驱动阻塞等待内核 PLIC 转发并锁存的本设备中断位图
 uint64
 sys_drv_wait_irq(void)
 {
@@ -804,6 +860,7 @@ sys_drv_wait_irq(void)
   return result;
 }
 
+// 将设备切入 DEV_READY 常规服务态，结算本次热恢复耗时并唤醒等待挂载或排队的调用方
 static void
 ready(struct blk_device *d)
 {
@@ -819,6 +876,7 @@ ready(struct blk_device *d)
   wakeup(d);
 }
 
+// 校验驱动上报的完成消息是否严格匹配期望的逻辑请求号、尝试号、状态码与字节长度
 static int
 valid_completion(struct blk_cpl_msg *msg, struct blk_req_msg *expected)
 {
@@ -833,6 +891,9 @@ valid_completion(struct blk_cpl_msg *msg, struct blk_req_msg *expected)
                                      : msg->status == BLK_RES_UNKNOWN;
 }
 
+// sys_drv_complete(cpl_addr)：用户态驱动上报完成结果
+// 仅当 (进程, dev_id, epoch, request_id, attempt) 全部匹配时才结算一次；
+// 任何旧代际、旧尝试或重复完成均会被拒绝并记录 GUEST_REJECT_CPL 审计事件。
 uint64
 sys_drv_complete(void)
 {
@@ -884,6 +945,7 @@ sys_drv_complete(void)
   return accepted ? 0 : -1;
 }
 
+// sys_blk_stat(id, snap_addr)：原子导出设备当前状态快照，供 drvtop 与自动测试查询
 uint64
 sys_blk_stat(void)
 {
@@ -909,6 +971,7 @@ sys_blk_stat(void)
   return write_user(myproc(), addr, &snap, sizeof(snap));
 }
 
+// sys_blk_raw_io(op, lba, sectors, addr)：供持 CAP_RAW_VOL 的 RecFS 服务读写辅助盘 1（原始卷）
 uint64
 sys_blk_raw_io(void)
 {
@@ -938,6 +1001,7 @@ sys_blk_raw_io(void)
   return status;
 }
 
+// sys_blk_fault(id, mode)：仅在 LAB=1 实验构建下启用，用于挂载一次性故障注入或切换恢复对照策略
 uint64
 sys_blk_fault(void)
 {

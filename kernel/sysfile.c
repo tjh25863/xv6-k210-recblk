@@ -537,12 +537,14 @@ fail:
   return -1;
 }
 
+// sys_blk_flush()：向主磁盘发出显式 FLUSH 刷盘屏障（失败时联动触发 FAT32 只读保护）
 uint64
 sys_blk_flush(void)
 {
   return fat32_sync();
 }
 
+// sys_blk_resources(addr)：导出活跃进程数、空闲物理页数与在用块缓存数供稳态归零核对
 uint64
 sys_blk_resources(void)
 {
@@ -557,6 +559,7 @@ sys_blk_resources(void)
   return copyout(myproc()->pagetable, addr, (char *)&snapshot, sizeof(snapshot));
 }
 
+// sys_blk_seek(fd, offset)：将已打开普通文件的读写偏移定位至 [0, file_size] 内指定字节处
 uint64
 sys_blk_seek(void)
 {
@@ -575,6 +578,7 @@ sys_blk_seek(void)
   return result;
 }
 
+// sys_blk_time()：返回 RISC-V 硬件共享时钟计数，用于配对基准延迟统计
 uint64
 sys_blk_time(void)
 {

@@ -9,9 +9,13 @@ import math
 from pathlib import Path
 
 
+# 宿主机实测结果汇总与对照图表导出工具：
+# 扫描 recovery-runs/ 下的 run.json 与各用例 events.jsonl，按环境控制变量配对提取
+# Ctrl-1（驱动延迟）、Ctrl-2（故障恢复窗口）与 Ctrl-3（持久回执去重）三组指标并生成 CSV/SVG。
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# 仅加载清单中状态为 PASS 的用例事件流，未通过用例返回空列表以免污染统计。
 def events(directory, manifest, case):
     if manifest.get("cases", {}).get(case, {}).get("status") != "PASS":
         return []
@@ -19,22 +23,27 @@ def events(directory, manifest, case):
         return [json.loads(line) for line in handle]
 
 
+# 按事件名称过滤事件流。
 def grouped(records, name):
     return [item for item in records if item["event"] == name]
 
 
+# 计算最近秩分位数（如 P50/P95/P99）。
 def percentile(samples, p):
     return sorted(samples)[max(0, math.ceil(len(samples) * p) - 1)]
 
 
+# 将硬件配置、随机种子、QEMU 版本、缓存/传输模式及初始磁盘镜像摘要序列化为对照组匹配键。
 def controls(meta, records):
     inputs = grouped(records, "HOST_DISK_INPUT")[0]
     fields = [meta[field] for field in ("cpus", "ram_mb", "seed", "qemu_version", "cache", "transport")]
     return json.dumps(fields + [inputs["fat_sha256"], inputs["rec_sha256"]], ensure_ascii=False)
 
 
+# 从单次运行的 F00/F02/F05 证据日志中提取对应 Ctrl-1 / Ctrl-2 / Ctrl-3 的汇总数据行。
 def collect(directory, meta):
     run = meta["run_id"]
+    # Ctrl-1：从 F00 基准采样窗口统计顺序/随机 I/O 分位延迟、墙钟吞吐量与 QEMU CPU 耗时。
     records = events(directory, meta, "F00")
     for window in grouped(records, "HOST_IO_WINDOW"):
         layout = window["layout"]
@@ -49,6 +58,7 @@ def collect(directory, meta):
                    p99_us=percentile(elapsed, 0.99),
                    wall_throughput_Bps=round(sum(sample["logical_bytes"] for sample in measured) / seconds, 2),
                    qemu_cpu_seconds=window["cpu_seconds"])
+    # Ctrl-2：从 F02 统计从冻结（GUEST_FREEZE）到新 epoch 就绪（GUEST_READY）的恢复窗口与重放透明性。
     if records := events(directory, meta, "F02"):
         freezes = grouped(records, "GUEST_FREEZE")
         replays = grouped(records, "GUEST_REPLAY")
@@ -66,6 +76,7 @@ def collect(directory, meta):
                                (recovery["capture_ns"] - fault["capture_ns"]) / 1e6, 3),
                            transparent_completion=int(bool(replays and completions)),
                            manual_interventions=len(grouped(records, "HOST_MANUAL_RECOVER")))
+    # Ctrl-3：从 F05 统计提交记录数、重复键数、冷重启后回执一致率及后端 FLUSH 耗时。
     if records := events(directory, meta, "F05"):
         checks = grouped(records, "HOST_IMAGECHECK")
         retries = grouped(records, "HOST_RECFS_RETRY")
@@ -81,6 +92,7 @@ def collect(directory, meta):
                        if flushes else None)
 
 
+# 三组受控实验的 SVG 图表元信息：(标题, 主指标字段, 单位, 完整配对所需的变体集合)。
 CHARTS = {
     "Ctrl-1": ("VirtIO driver latency", "p95_us", "microseconds", ("kernel", "user")),
     "Ctrl-2": ("Recovery window after freeze", "recovery_ms", "milliseconds", ("manual", "discard", "replay")),
@@ -88,6 +100,7 @@ CHARTS = {
 }
 
 
+# 按相同控制变量分组汇总变体均值并输出独立 SVG 条形图；返回是否具备完整配对对照组。
 def chart(path, group, rows):
     title, metric, units, expected = CHARTS[group]
     comparisons = {}
@@ -95,6 +108,7 @@ def chart(path, group, rows):
         key = (row["controls"], row.get("layout"), row.get("sample_count"),
                row.get("lba"), row.get("bytes"))
         comparisons.setdefault(key, {}).setdefault(row["variant"], []).append(row)
+    # 仅当同一控制变量键下齐备 expected 中所有变体时，才标记为“Matched configurations”。
     matched = [(key, variants) for key, variants in comparisons.items() if set(expected) <= variants.keys()]
     usable = matched or list(comparisons.items())
     series = []
@@ -124,6 +138,7 @@ def chart(path, group, rows):
     return bool(matched)
 
 
+# CLI 入口：遍历证据目录、写出各组 CSV/SVG 及 coverage.json 覆盖度汇总。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()

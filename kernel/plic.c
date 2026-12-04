@@ -15,6 +15,7 @@
 void plicinit(void) {
 	writed(1, PLIC_V + DISK_IRQ * sizeof(uint32));
 #ifdef RECBLK
+	// 启用辅助原始卷 VIRTIO1（RecFS）的 PLIC 中断优先级
 	writed(1, PLIC_V + REC_IRQ * sizeof(uint32));
 #endif
 	writed(1, PLIC_V + UART_IRQ * sizeof(uint32));
@@ -32,6 +33,7 @@ plicinithart(void)
   // set uart's enable bit for this hart's S-mode. 
   *(uint32*)PLIC_SENABLE(hart)= (1 << UART_IRQ) | (1 << DISK_IRQ);
 #ifdef RECBLK
+  // 为当前核 S-mode 使能 VIRTIO1 外部中断
   *(uint32*)PLIC_SENABLE(hart) |= 1 << REC_IRQ;
 #endif
   // set this hart's S-mode priority threshold to 0.

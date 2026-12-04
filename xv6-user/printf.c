@@ -6,12 +6,14 @@
 
 static char digits[] = "0123456789ABCDEF";
 
+// 栈上格式化输出缓冲区：批量拼接后再调用 write()，避免原版逐字符系统调用在多核并发时日志交错。
 struct print_buffer {
   int fd;
   int length;
   char bytes[256];
 };
 
+// 将缓冲区中已累积的字节全部写入目标文件描述符（处理部分写并清空计数）。
 static void
 flush(struct print_buffer *out)
 {
@@ -24,6 +26,7 @@ flush(struct print_buffer *out)
   out->length = 0;
 }
 
+// 追加单个字符到缓冲区，满 256 字节时自动刷出。
 static void
 putc(struct print_buffer *out, char c)
 {
@@ -32,6 +35,7 @@ putc(struct print_buffer *out, char c)
     flush(out);
 }
 
+// 以无符号 64 位整数配合独立负号标志格式化，支持 %l 且规避 INT_MIN 取反溢出。
 static void
 printint(struct print_buffer *out, uint64 x, int base, int neg)
 {

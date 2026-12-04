@@ -23,12 +23,14 @@ import sys
 import time
 
 
+# NBD 协议魔数（固定新风格握手、选项协商、简单请求与回复帧头）。
 NBD_MAGIC = 0x4E42444D41474943
 NBD_OPTS_MAGIC = 0x49484156454F5054
 NBD_REP_MAGIC = 0x0003E889045565A9
 NBD_REQUEST_MAGIC = 0x25609513
 NBD_REPLY_MAGIC = 0x67446698
 
+# 握手与传输标志：支持 FLUSH 与 FUA（Force Unit Access）落盘语义。
 FIXED_NEWSTYLE = 1
 NO_ZEROES = 2
 HAS_FLAGS = 1
@@ -36,6 +38,7 @@ SEND_FLUSH = 4
 SEND_FUA = 8
 CMD_FLAG_FUA = 1
 
+# 选项协商阶段常量（支持 QEMU 常用的 OPT_GO/OPT_INFO 及旧式 OPT_EXPORT_NAME）。
 OPT_EXPORT_NAME = 1
 OPT_ABORT = 2
 OPT_LIST = 3
@@ -50,6 +53,7 @@ REP_ERR_UNKNOWN = 0x80000006
 INFO_EXPORT = 0
 INFO_BLOCK_SIZE = 3
 
+# NBD 传输阶段命令编码与大端二进制帧结构（REQUEST 28B / REPLY 16B）。
 READ, WRITE, DISC, FLUSH = range(4)
 IO_NAMES = {READ: "read", WRITE: "write", FLUSH: "flush"}
 REQUEST = struct.Struct(">IHHQQI")
@@ -59,6 +63,7 @@ MAX_PAYLOAD = 32 * 1024 * 1024
 TRANSMISSION_FLAGS = HAS_FLAGS | SEND_FLUSH | SEND_FUA
 
 
+# 单次宿主机侧故障拦截规则：指定动作（hold 挂起 / error 直接返回 EIO）、I/O 命令与可选目标扇区 LBA。
 @dataclass(frozen=True)
 class Rule:
     action: str
@@ -73,12 +78,14 @@ class Rule:
         ):
             raise ValueError("lba must be a nonnegative sector number for read/write")
 
+    # 检查一次 NBD I/O 请求的命令与字节区间是否命中当前规则（lba 为 None 时匹配任意偏移）。
     def matches(self, command, offset, length):
         return self.command == command and (
             self.lba is None or offset <= self.lba * SECTOR_SIZE < offset + length
         )
 
 
+# 一次性宿主机侧 I/O 拦截闸门：在写入/读取底层镜像文件之前拦截匹配请求，实现精确可控的超时与 EIO 注入。
 class FaultGate:
     def __init__(self, dev_id, emit, max_hold_seconds=20):
         self.dev_id = dev_id
@@ -88,12 +95,14 @@ class FaultGate:
         self.pending = None
         self.release_signal = None
 
+    # 武装一条拦截规则；同一时刻只允许存在一条已武装或在途拦截请求。
     def arm(self, rule):
         if self.rule is not None or self.pending is not None:
             raise RuntimeError("an injection is already armed or in flight")
         self.rule = rule
         self.emit("HOST_ARMED", dev_id=self.dev_id, **rule.__dict__)
 
+    # 放行当前被挂起的请求：fail=False 继续执行真实磁盘 I/O，fail=True 直接向客户端返回 EIO。
     def release(self, fail=False):
         if self.release_signal is None or self.release_signal.done():
             raise RuntimeError("no held request to release")
@@ -103,17 +112,20 @@ class FaultGate:
     def status(self):
         return {"armed": self.rule.__dict__ if self.rule else None, "held": self.pending}
 
+    # NBD 请求拦截钩子：返回 True 表示立即向客户端返回 EIO，返回 False 表示继续执行底层镜像 I/O。
     async def intercept(self, command, offset, length, cookie):
         name = IO_NAMES[command]
         rule = self.rule
         if rule is None or not rule.matches(name, offset, length):
             return False
+        # 规则为一次性触发，命中后立即消耗以免影响后续重放请求。
         self.rule = None
         fields = {"command": name, "lba": offset // SECTOR_SIZE, "length": length,
                   "cookie": f"{cookie:016x}"}
         if rule.action == "error":
             self.emit("HOST_IO_ERROR", dev_id=self.dev_id, **fields)
             return True
+        # hold 动作：在真正读写底层文件前通过 Future 挂起协程，等待外部 release 或超时返回 EIO。
         self.pending = fields
         self.release_signal = asyncio.get_running_loop().create_future()
         self.emit("HOST_INFLIGHT", dev_id=self.dev_id, **fields)
@@ -127,6 +139,7 @@ class FaultGate:
             self.release_signal = None
 
 
+# 宿主机 JSONL 事件日志写入器（独立运行时输出到 stdout）。
 class EventLog:
     def __init__(self, destination, run_id):
         self.destination = destination
@@ -142,6 +155,7 @@ class EventLog:
         print(json.dumps(record, ensure_ascii=False), file=self.destination, flush=True)
 
 
+# 解析 NBD OPT_INFO / OPT_GO 载荷中的导出名及信息项列表。
 def parse_info(data):
     if len(data) < 6:
         raise ValueError("short information request")
@@ -155,10 +169,12 @@ def parse_info(data):
     return data[4:pos], struct.unpack_from(f">{count}H", data, pos + 2)
 
 
+# 打包并发送一条 NBD 选项协商回复帧。
 def opt_reply(writer, option, reply, data=b""):
     writer.write(struct.pack(">QIII", NBD_REP_MAGIC, option, reply, len(data)) + data)
 
 
+# 本地异步 NBD 服务端上下文管理器：将单个原始磁盘镜像暴露为 Unix 套接字，并可选提供 JSON 控制套接字。
 class NbdServer:
     def __init__(self, image, socket, gate, control=None):
         self.image = Path(image)
@@ -171,6 +187,7 @@ class NbdServer:
         self.fd = None
         self.size = 0
 
+    # 打开扇区对齐的原始镜像文件并启动 NBD 数据与控制监听器。
     async def __aenter__(self):
         self.fd = os.open(self.image, os.O_RDWR)
         try:
@@ -186,6 +203,7 @@ class NbdServer:
             await self.close()
             raise
 
+    # 绑定 Unix 域套接字并跟踪全部活跃连接任务，以便退出时有序取消和清理套接字文件。
     async def listen(self, path, handler):
         # Some asyncio versions unlink an existing socket before binding. Preserve it.
         if os.path.lexists(path):
@@ -210,6 +228,7 @@ class NbdServer:
         self.listeners.append(await asyncio.start_unix_server(tracked, path=path))
         self.paths.append(path)
 
+    # 停止监听、取消在途连接、删除套接字文件并关闭镜像文件描述符。
     async def close(self):
         for listener in self.listeners:
             listener.close()
@@ -228,6 +247,7 @@ class NbdServer:
     async def __aexit__(self, *_):
         await self.close()
 
+    # 处理控制套接字上的单行 JSON 指令（arm / release / status）。
     async def handle_control(self, reader, writer):
         try:
             line = await asyncio.wait_for(reader.readline(), 5)
@@ -250,6 +270,7 @@ class NbdServer:
         writer.write(json.dumps(result).encode() + b"\n")
         await writer.drain()
 
+    # 执行固定新风格 NBD 握手与选项协商，进入传输阶段返回 True，中止或协议错误返回 False。
     async def handshake(self, reader, writer):
         writer.write(struct.pack(">QQH", NBD_MAGIC, NBD_OPTS_MAGIC, FIXED_NEWSTYLE | NO_ZEROES))
         await writer.drain()
@@ -298,6 +319,7 @@ class NbdServer:
                 opt_reply(writer, option, REP_ERR_UNSUP)
             await writer.drain()
 
+    # 在工作线程中执行真正的 pread / pwrite / fsync 原始文件 I/O。
     def perform_io(self, command, flags, offset, length, payload):
         if command == READ:
             result = os.pread(self.fd, length, offset)
@@ -318,6 +340,7 @@ class NbdServer:
             os.fsync(self.fd)
         return b""
 
+    # NBD 传输主循环：校验请求参数 -> 通过 FaultGate 拦截检查 -> 线程执行磁盘 I/O -> 回写响应帧。
     async def handle_nbd(self, reader, writer):
         if not await self.handshake(reader, writer):
             return
@@ -349,6 +372,7 @@ class NbdServer:
                     raise
                 except OSError:
                     error = errno.EIO
+                # 每次真实 FLUSH 均向事件流记录宿主机 fsync 耗时，供 F04/F05 与 Ctrl-3 交叉核对落盘屏障次数。
                 if started is not None:
                     self.gate.emit("HOST_NBD_FLUSH", dev_id=self.gate.dev_id,
                                    cookie=f"{cookie:016x}", status=error,
@@ -357,6 +381,7 @@ class NbdServer:
             await writer.drain()
 
 
+# 独立运行模式：注册 SIGINT/SIGTERM 优雅退出并持续提供 NBD 与控制套接字服务。
 async def serve(args):
     stop = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):

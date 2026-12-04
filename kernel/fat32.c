@@ -86,14 +86,17 @@ static struct entry_cache {
 } ecache;
 
 static struct dirent root;
+// FAT32 卷只读降级标志：遇到未知写结果、设备不可用或元数据部分写失败时原子置 1
 static int fat_vol_ro_fault;
 
+// 查询 FAT32 主卷当前是否已因故障降级为只读状态
 int
 fat32_readonly(void)
 {
     return __atomic_load_n(&fat_vol_ro_fault, __ATOMIC_ACQUIRE);
 }
 
+// 统一记录 FAT32 写错误：若属于元数据写错、写结果未知或设备不可用，则将卷切入只读防止状态分叉
 static int
 fat_write_error(int result, int metadata)
 {
@@ -104,6 +107,7 @@ fat_write_error(int result, int metadata)
     return result;
 }
 
+// 向上层暴露主卷显式刷盘接口，将底层 FLUSH 结果联动到只读保护状态
 int
 fat32_sync(void)
 {

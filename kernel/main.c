@@ -58,6 +58,7 @@ main(unsigned long hartid, unsigned long dtb_pa)
     dmac_init();
     #endif 
 #ifdef RECBLK
+    // 先初始化块设备代理与 RecFS 邮箱，再在挂载 FAT32 前从只读启动包拉起监护进程 drvinit
     blk_init();
     recfs_ipc_init();
 #endif
@@ -94,6 +95,7 @@ main(unsigned long hartid, unsigned long dtb_pa)
     printf("hart %d init done\n", (int)hartid);
   }
 #ifdef RECBLK
+  // 当前核登记进入在线核位图，开始参与多核同步 TLB Shootdown
   blk_tlb_online();
 #endif
   scheduler();
