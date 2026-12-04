@@ -35,10 +35,16 @@ vmm_start(struct vmm_queue *q)
   uint32 high = vmm_read(mmio, VMM_DEV_FEAT);
   if (!(low & VMM_F_FLUSH) || (low & VMM_F_RO) || !(high & VMM_F_VERSION1))
     return -1;
+  // TODO(EXP1): Choose the required feature bits from low and high.
+  // Refuse startup until both feature words have been negotiated.
+  uint32 driver_low = 0;
+  uint32 driver_high = 0;
+  if (!driver_low || !driver_high)
+    return -1;
   vmm_write(mmio, VMM_DRV_SEL, 0);
-  vmm_write(mmio, VMM_DRV_FEAT, VMM_F_FLUSH);
+  vmm_write(mmio, VMM_DRV_FEAT, driver_low);
   vmm_write(mmio, VMM_DRV_SEL, 1);
-  vmm_write(mmio, VMM_DRV_FEAT, VMM_F_VERSION1);
+  vmm_write(mmio, VMM_DRV_FEAT, driver_high);
   status |= VMM_FEATURES_OK;
   vmm_write(mmio, VMM_STATUS, status);
   if (!(vmm_read(mmio, VMM_STATUS) & VMM_FEATURES_OK))
