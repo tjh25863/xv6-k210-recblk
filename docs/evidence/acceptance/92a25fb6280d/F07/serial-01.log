@@ -1,0 +1,72 @@
+[rustsbi] RustSBI version 0.1.1
+.______       __    __      _______.___________.  _______..______   __
+|   _  \     |  |  |  |    /       |           | /       ||   _  \ |  |
+|  |_)  |    |  |  |  |   |   (----`---|  |----`|   (----`|  |_)  ||  |
+|      /     |  |  |  |    \   \       |  |      \   \    |   _  < |  |
+|  |\  \----.|  `--'  |.----)   |      |  |  .----)   |   |  |_)  ||  |
+| _| `._____| \______/ |_______/       |__|  |_______/    |______/ |__|
+
+[rustsbi] Platform: QEMU (Version 0.1.0)
+[rustsbi] misa: RV64ACDFHIMSU
+[rustsbi] mideleg: 0x1666
+[rustsbi] medeleg: 0xb1ab
+[rustsbi-dtb] Hart count: cluster0 with 2 cores
+[rustsbi] Kernel entry: 0x80200000
+  (`-.            (`-.                            .-')       ('-.    _   .-')
+ ( OO ).        _(OO  )_                        .(  OO)    _(  OO)  ( '.( OO )_ 
+(_/.  \_)-. ,--(_/   ,. \  ,--.                (_)---\_)  (,------.  ,--.   ,--.) ,--. ,--.  
+ \  `.'  /  \   \   /(__/ /  .'       .-')     '  .-.  '   |  .---'  |   `.'   |  |  | |  |   
+  \     /\   \   \ /   / .  / -.    _(  OO)   ,|  | |  |   |  |      |         |  |  | | .-')
+   \   \ |    \   '   /, | .-.  '  (,------. (_|  | |  |  (|  '--.   |  |'.'|  |  |  |_|( OO )
+  .'    \_)    \     /__)' \  |  |  '------'   |  | |  |   |  .--'   |  |   |  |  |  | | `-' /
+ /  .'.  \      \   /    \  `'  /              '  '-'  '-. |  `---.  |  |   |  | ('  '-'(_.-'
+'--'   '--'      `-'      `----'                `-----'--' `------'  `--'   `--'   `-----'
+hart 0 init done
+hart 1 init done
+[EVT] {"seq":1,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":746368,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":2,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":763872,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":3,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":812648,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":4,"source":"guest","event":"GUEST_READY","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":845415,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+init: starting sh
+-> / $ blkverify seed
+[RECFS_READY] count=0 readonly=0
+BLKVERIFY_SEED OK
+-> / $ blkverify heartbeat 200 &
+-> / $ HEARTBEAT n=1
+drvtop fault 0 reset-timeout
+FAULT_ARMED dev=0 mode=reset-timeout
+-> / $ blkverify write 1373158607
+[EVT] {"seq":5,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":1,"status":5,"ts":3221001,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+HEARTBEAT n=2
+HEARTBEAT n=3
+HEARTBEAT n=4
+HEARTBEAT n=5
+HEARTBEAT n=6
+HEARTBEAT n=7
+HEARTBEAT n=8
+HEARTBEAT n=9
+HEARTBEAT n=10
+HEARTBEAT n=11
+HEARTBEAT n=12
+HEARTBEAT n=13
+HEARTBEAT n=14
+HEARTBEAT n=15
+HEARTBEAT n=16
+HEARTBEAT n=17
+HEARTBEAT n=18
+HEARTBEAT n=19
+HEARTBEAT n=20
+[EVT] {"seq":6,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":0,"status":-1,"ts":23303089,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":7,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":23318820,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":8,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":23410655,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":9,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":23422232,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+HEARTBEAT n=21
+HEARTBEAT n=22
+HEARTBEAT n=23
+HEARTBEAT n=24
+[EVT] {"seq":10,"source":"guest","event":"GUEST_ENTER_UNAVAILABLE","dev_id":0,"req_id":120,"epoch":1,"attempt":1,"hart":0,"status":-6,"ts":27436963,"pages":3,"op":2,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAT32_READ_ONLY status=-2
+BLKVERIFY_ERROR stage=write
+-> / $ HEARTBEAT n=25
+qemu-system-riscv64: terminating on signal 15 from pid 1070 (python3)

@@ -1,0 +1,76 @@
+[rustsbi] RustSBI version 0.1.1
+.______       __    __      _______.___________.  _______..______   __
+|   _  \     |  |  |  |    /       |           | /       ||   _  \ |  |
+|  |_)  |    |  |  |  |   |   (----`---|  |----`|   (----`|  |_)  ||  |
+|      /     |  |  |  |    \   \       |  |      \   \    |   _  < |  |
+|  |\  \----.|  `--'  |.----)   |      |  |  .----)   |   |  |_)  ||  |
+| _| `._____| \______/ |_______/       |__|  |_______/    |______/ |__|
+
+[rustsbi] Platform: QEMU (Version 0.1.0)
+[rustsbi] misa: RV64ACDFHIMSU
+[rustsbi] mideleg: 0x1666
+[rustsbi] medeleg: 0xb1ab
+[rustsbi-dtb] Hart count: cluster0 with 1 cores
+[rustsbi] Kernel entry: 0x80200000
+  (`-.            (`-.                            .-')       ('-.    _   .-')
+ ( OO ).        _(OO  )_                        .(  OO)    _(  OO)  ( '.( OO )_ 
+(_/.  \_)-. ,--(_/   ,. \  ,--.                (_)---\_)  (,------.  ,--.   ,--.) ,--. ,--.  
+ \  `.'  /  \   \   /(__/ /  .'       .-')     '  .-.  '   |  .---'  |   `.'   |  |  | |  |   
+  \     /\   \   \ /   / .  / -.    _(  OO)   ,|  | |  |   |  |      |         |  |  | | .-')
+   \   \ |    \   '   /, | .-.  '  (,------. (_|  | |  |  (|  '--.   |  |'.'|  |  |  |_|( OO )
+  .'    \_)    \     /__)' \  |  |  '------'   |  | |  |   |  .--'   |  |   |  |  |  | | `-' /
+ /  .'.  \      \   /    \  `'  /              '  '-'  '-. |  `---.  |  |   |  | ('  '-'(_.-'
+'--'   '--'      `-'      `----'                `-----'--' `------'  `--'   `--'   `-----'
+hart 0 init done
+[EVT] {"seq":1,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":683359,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":2,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":704905,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":3,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":734208,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":4,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":755958,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":5,"source":"guest","event":"GUEST_FREEZE","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":778350,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":6,"source":"guest","event":"GUEST_REVOKE","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":791736,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":7,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":837235,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":8,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":850256,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":9,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":866302,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":10,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":880694,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":11,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":896988,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":12,"source":"guest","event":"GUEST_TLB_ACK","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":918001,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":13,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":928971,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":14,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":941333,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":15,"source":"guest","event":"GUEST_DMA_FREE","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":955284,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":16,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":968396,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":17,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":986659,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":18,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":999695,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":19,"source":"guest","event":"GUEST_FREEZE","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1018217,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":20,"source":"guest","event":"GUEST_REVOKE","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1030907,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":21,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1050276,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":22,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1061909,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":23,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1074322,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":24,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1087156,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":25,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1098744,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":26,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1121033,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":27,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1133702,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":28,"source":"guest","event":"GUEST_TLB_ACK","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1149999,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":29,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1161837,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":30,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1173816,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":31,"source":"guest","event":"GUEST_DMA_FREE","dev_id":1,"req_id":0,"epoch":2,"attempt":0,"hart":0,"status":0,"ts":1186552,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":32,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1198817,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":33,"source":"guest","event":"GUEST_FREEZE","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1224752,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":34,"source":"guest","event":"GUEST_REVOKE","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1237163,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":35,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1250035,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":36,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1260954,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":37,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1272550,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":38,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1283982,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":39,"source":"guest","event":"GUEST_ENTER_UNAVAILABLE","dev_id":0,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":-7,"ts":1294740,"pages":0,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+GUEST_TLB_ACK hart=0 mask=1 ipi=0 timer=0 sent=0
+[EVT] {"seq":40,"source":"guest","event":"GUEST_TLB_ACK","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1315686,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":41,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1328081,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAT32_MOUNT_FAILED
+[EVT] {"seq":42,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1345587,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":43,"source":"guest","event":"GUEST_DMA_FREE","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":0,"ts":1356933,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":44,"source":"guest","event":"GUEST_ENTER_UNAVAILABLE","dev_id":1,"req_id":0,"epoch":3,"attempt":0,"hart":0,"status":-7,"ts":1367527,"pages":0,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+qemu-system-riscv64: terminating on signal 15 from pid 1545 (python3)

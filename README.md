@@ -10,10 +10,12 @@
 sudo apt-get install make gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
   qemu-system-misc dosfstools mtools python3 perl
 make -j build fs LAB=1 CPUS=2 RAM_MB=16
-python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --skip-usertests
+python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --cold-boot
 ```
 
 验收使用每轮独立磁盘副本，记录 QEMU 串口、NBD 事件、内核与镜像哈希，并在 `recovery-runs/` 写入 `run.json`。`--skip-usertests` 使 F00 只运行本工程的 FAT32 定向验收。单独检查继承的用户测试套件时，执行 `python3 tools/recovery/run.py --case F00 --cpus 2 --timeout 180`。
+
+干净检出后的双核 F00–F09 与完整 `usertests` 均已通过。F08 连续完成 30 次热重启，三个资源计数回到热身状态。 [双核验收清单](docs/evidence/acceptance/92a25fb6280d/run.json)
 
 手工演示使用 `make run LAB=1 CPUS=2 RAM_MB=16`。Shell 命令 `drvtop` 查看快照，`drvtop watch` 刷新状态，`blkverify seed` 创建验证文件，`blkverify write 42` 覆写并刷盘。真实在途故障由 `run.py --case F02` 的宿主 NBD 门控触发。`LAB=0` 是默认的常规构建，故障注入和教学对照在 `LAB=1` 使用。
 
@@ -29,6 +31,7 @@ python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --skip-usertests
 | [AI 工具使用说明](docs/02-AI辅助工具使用说明与交互记录.md) | AI 参与范围、关键交互和人工复核项 |
 | [实验一](docs/manual/Exp1-用户态VirtIO块驱动与中断转发.md) · [实验二](docs/manual/Exp2-驱动崩溃隔离、设备复位与在途重放.md) · [实验三](docs/manual/Exp3-基于持久回执的精确一次存储服务.md) | 三套四步法实验指导书 |
 | [评测证据](docs/evidence/README.md) | F00–F09 串口、宿主事件和三组对照 CSV/SVG |
+| [答辩 PPTX](docs/defense/RecBlk-答辩展示.pptx) · [演示脚本](docs/defense/五分钟演示脚本.md) · [实测事件回放](docs/defense/RecBlk-实测事件回放.mp4) | 五分钟演示及备份回放 |
 
 原项目说明保存在 [上游 README](README_cn.md)，代码沿用 [仓库许可](LICENSE) 及各文件原授权声明。
 

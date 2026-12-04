@@ -4,13 +4,15 @@
 
 ## 双核故障矩阵
 
-双核、16 MiB、种子 42 的 QEMU 构建通过 F00–F09。F00 测试固定偏移读写、FLUSH 和冷启动读回。该次运行以 `--skip-usertests` 执行，原版 `usertests` 由单独运行记录。清单原样保留当时的工作区状态 `dirty: true` 与内核 SHA-256。 [双核验收清单](acceptance/6056513a158a/run.json)
+干净检出 `9bb015e71c79805a99908b1dde132f6a168018f7`，在双核、16 MiB、种子 42 的 QEMU 上通过 F00–F09。F00 覆盖固定偏移读写、FLUSH、冷启动读回和从底座继承的完整 `usertests`。其中 `validatetest` 改用进程逻辑地址范围之外的保证无效指针，避免测试将 ELF 中恰好位于页边界的合法路径误判为非法指针。测试串口记录 `test validatetest: OK` 和 `ALL TESTS PASSED`。 [双核验收清单](acceptance/92a25fb6280d/run.json) · [F00 串口](acceptance/92a25fb6280d/F00/serial-02.log)
 
-- F02 的宿主 NBD 拦截、客体撤销和设备复位、相同逻辑请求号的第二次尝试均可在同一个 JSONL 中检索。 [F02 事件](acceptance/6056513a158a/F02/events.jsonl)
-- F05 包含服务重启和客体冷启动两次重试，以及独立镜像解析输出的回执和记录数。 [F05 事件](acceptance/6056513a158a/F05/events.jsonl)
-- F07 记录进入不可用后的 DMA 隔离及仍可推进的客体心跳。 [F07 事件](acceptance/6056513a158a/F07/events.jsonl) · [F07 串口](acceptance/6056513a158a/F07/serial-01.log)
-- F08 连续完成 30 轮双核恢复，主盘代际从 1 到 31，释放 90 页。热身后和末尾的进程数为 7、空闲页为 2840、忙块缓存为 0。 [F08 串口](acceptance/6056513a158a/F08/serial-01.log)
-- F09 用目标 LBA 的单次 NBD 读失败验证用户态错误、重试与资源归还，再从损坏的 FAT32 扇区启动并检查诊断控制台。 [F09 事件](acceptance/6056513a158a/F09/events.jsonl)
+- F02 的宿主 NBD 拦截、客体撤销和设备复位、相同逻辑请求号的第二次尝试均可在同一个 JSONL 中检索。 [F02 事件](acceptance/92a25fb6280d/F02/events.jsonl)
+- F05 包含服务重启和客体冷启动两次重试，以及独立镜像解析输出的回执和记录数。 [F05 事件](acceptance/92a25fb6280d/F05/events.jsonl)
+- F07 记录进入不可用后的 DMA 隔离及仍可推进的客体心跳。 [F07 事件](acceptance/92a25fb6280d/F07/events.jsonl) · [F07 串口](acceptance/92a25fb6280d/F07/serial-01.log)
+- F08 连续完成 30 轮双核恢复，主盘代际从 1 到 31，释放 90 页。热身后和末尾的进程数为 7、空闲页为 2840、忙块缓存为 0。 [F08 串口](acceptance/92a25fb6280d/F08/serial-01.log)
+- F09 用目标 LBA 的单次 NBD 读失败验证用户态错误、重试与资源归还，再从损坏的 FAT32 扇区启动并检查诊断控制台。 [F09 事件](acceptance/92a25fb6280d/F09/events.jsonl)
+
+另外在单核 8 MiB 环境通过 F00 定向验收和 F02，在默认 `LAB=0` 构建通过双核 F00 定向验收。题目版的预期失败与复原过程见试做记录。 [8 MiB 清单](acceptance/9d432d0cee29/run.json) · [常规构建清单](acceptance/0b12385dd481/run.json) · [试做记录](../trial-feedback.md)
 
 ## 三组对照
 

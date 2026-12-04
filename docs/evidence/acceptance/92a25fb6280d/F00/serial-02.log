@@ -1,0 +1,224 @@
+[rustsbi] RustSBI version 0.1.1
+.______       __    __      _______.___________.  _______..______   __
+|   _  \     |  |  |  |    /       |           | /       ||   _  \ |  |
+|  |_)  |    |  |  |  |   |   (----`---|  |----`|   (----`|  |_)  ||  |
+|      /     |  |  |  |    \   \       |  |      \   \    |   _  < |  |
+|  |\  \----.|  `--'  |.----)   |      |  |  .----)   |   |  |_)  ||  |
+| _| `._____| \______/ |_______/       |__|  |_______/    |______/ |__|
+
+[rustsbi] Platform: QEMU (Version 0.1.0)
+[rustsbi] misa: RV64ACDFHIMSU
+[rustsbi] mideleg: 0x1666
+[rustsbi] medeleg: 0xb1ab
+[rustsbi-dtb] Hart count: cluster0 with 2 cores
+[rustsbi] Kernel entry: 0x80200000
+  (`-.            (`-.                            .-')       ('-.    _   .-')
+ ( OO ).        _(OO  )_                        .(  OO)    _(  OO)  ( '.( OO )_ 
+(_/.  \_)-. ,--(_/   ,. \  ,--.                (_)---\_)  (,------.  ,--.   ,--.) ,--. ,--.  
+ \  `.'  /  \   \   /(__/ /  .'       .-')     '  .-.  '   |  .---'  |   `.'   |  |  | |  |   
+  \     /\   \   \ /   / .  / -.    _(  OO)   ,|  | |  |   |  |      |         |  |  | | .-')
+   \   \ |    \   '   /, | .-.  '  (,------. (_|  | |  |  (|  '--.   |  |'.'|  |  |  |_|( OO )
+  .'    \_)    \     /__)' \  |  |  '------'   |  | |  |   |  .--'   |  |   |  |  |  | | `-' /
+ /  .'.  \      \   /    \  `'  /              '  '-'  '-. |  `---.  |  |   |  | ('  '-'(_.-'
+'--'   '--'      `-'      `----'                `-----'--' `------'  `--'   `--'   `-----'
+hart 0 init done
+hart 1 init done
+[EVT] {"seq":1,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":803311,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":2,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":820459,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":3,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":865955,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":4,"source":"guest","event":"GUEST_READY","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":918642,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+init: starting sh
+-> / $ blkverify check 1373158607
+BLKVERIFY_CHECK value=1373158607 OK
+-> / $ usertests
+[RECFS_READY] count=0 readonly=0
+usertests starting
+test execout: FAT32_READ_ERROR sector=2050 status=-1
+FAT32_READ_ERROR sector=2050 status=-1
+FAT32_READ_ERROR sector=34 status=-1
+FAT32_READ_ERROR sector=34 status=-1
+OK
+test copyin: OK
+test copyout: OK
+test copyinstr1: OK
+test copyinstr2: OK
+test copyinstr3: OK
+test truncate1: OK
+test truncate2: OK
+test truncate3: OK
+test reparent2: OK
+test pgbug: OK
+test sbrkbugs: 
+usertrap(): unexpected scause 0x000000000000000c pid=3239 usertests
+            sepc=0x00000000000049b8 stval=0x00000000000049b8
+
+usertrap(): unexpected scause 0x000000000000000c pid=3240 usertests
+            sepc=0x00000000000049b8 stval=0x00000000000049b8
+OK
+test badwrite: OK
+test badarg: OK
+test reparent: OK
+test twochildren: OK
+test forkfork: OK
+test forkforkfork: OK
+test argptest: OK
+test createdelete: OK
+test removeread: OK
+test subdir: OK
+test fourfiles: OK
+test sharedfd: OK
+test exectest: OK
+test bigargtest: OK
+test bigwrite: OK
+test bsstest: OK
+test sbrkbasic: OK
+test sbrkmuch: OK
+test kernmem: 
+usertrap(): unexpected scause 0x000000000000000d pid=6118 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080200000
+
+usertrap(): unexpected scause 0x000000000000000d pid=6119 usertests
+            sepc=0x00000000000019e0 stval=0x000000008020c350
+
+usertrap(): unexpected scause 0x000000000000000d pid=6120 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802186a0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6121 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802249f0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6122 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080230d40
+
+usertrap(): unexpected scause 0x000000000000000d pid=6123 usertests
+            sepc=0x00000000000019e0 stval=0x000000008023d090
+
+usertrap(): unexpected scause 0x000000000000000d pid=6124 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802493e0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6125 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080255730
+
+usertrap(): unexpected scause 0x000000000000000d pid=6126 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080261a80
+
+usertrap(): unexpected scause 0x000000000000000d pid=6127 usertests
+            sepc=0x00000000000019e0 stval=0x000000008026ddd0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6128 usertests
+            sepc=0x00000000000019e0 stval=0x000000008027a120
+
+usertrap(): unexpected scause 0x000000000000000d pid=6129 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080286470
+
+usertrap(): unexpected scause 0x000000000000000d pid=6130 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802927c0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6131 usertests
+            sepc=0x00000000000019e0 stval=0x000000008029eb10
+
+usertrap(): unexpected scause 0x000000000000000d pid=6132 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802aae60
+
+usertrap(): unexpected scause 0x000000000000000d pid=6133 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802b71b0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6134 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802c3500
+
+usertrap(): unexpected scause 0x000000000000000d pid=6135 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802cf850
+
+usertrap(): unexpected scause 0x000000000000000d pid=6136 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802dbba0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6137 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802e7ef0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6138 usertests
+            sepc=0x00000000000019e0 stval=0x00000000802f4240
+
+usertrap(): unexpected scause 0x000000000000000d pid=6139 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080300590
+
+usertrap(): unexpected scause 0x000000000000000d pid=6140 usertests
+            sepc=0x00000000000019e0 stval=0x000000008030c8e0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6141 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080318c30
+
+usertrap(): unexpected scause 0x000000000000000d pid=6142 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080324f80
+
+usertrap(): unexpected scause 0x000000000000000d pid=6143 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803312d0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6144 usertests
+            sepc=0x00000000000019e0 stval=0x000000008033d620
+
+usertrap(): unexpected scause 0x000000000000000d pid=6145 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080349970
+
+usertrap(): unexpected scause 0x000000000000000d pid=6146 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080355cc0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6147 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080362010
+
+usertrap(): unexpected scause 0x000000000000000d pid=6148 usertests
+            sepc=0x00000000000019e0 stval=0x000000008036e360
+
+usertrap(): unexpected scause 0x000000000000000d pid=6149 usertests
+            sepc=0x00000000000019e0 stval=0x000000008037a6b0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6150 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080386a00
+
+usertrap(): unexpected scause 0x000000000000000d pid=6151 usertests
+            sepc=0x00000000000019e0 stval=0x0000000080392d50
+
+usertrap(): unexpected scause 0x000000000000000d pid=6152 usertests
+            sepc=0x00000000000019e0 stval=0x000000008039f0a0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6153 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803ab3f0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6154 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803b7740
+
+usertrap(): unexpected scause 0x000000000000000d pid=6155 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803c3a90
+
+usertrap(): unexpected scause 0x000000000000000d pid=6156 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803cfde0
+
+usertrap(): unexpected scause 0x000000000000000d pid=6157 usertests
+            sepc=0x00000000000019e0 stval=0x00000000803dc130
+OK
+test sbrkfail: 
+usertrap(): unexpected scause 0x000000000000000d pid=6169 usertests
+            sepc=0x000000000000341c stval=0x0000000000011000
+OK
+test sbrkarg: OK
+test validatetest: OK
+test stacktest: 
+usertrap(): unexpected scause 0x000000000000000d pid=6173 usertests
+            sepc=0x0000000000001b62 stval=0x000000000000ec00
+OK
+test opentest: OK
+test writetest: OK
+test writebig: OK
+test createtest: OK
+test openiput: OK
+test exitiput: OK
+test iput: OK
+test mem: OK
+test pipe1: OK
+test preempt: kill... wait... OK
+test exitwait: OK
+test rmdot: OK
+test bigfile: OK
+test dirfile: OK
+test iref: OK
+test forktest: OK
+ALL TESTS PASSED
+-> / $ qemu-system-riscv64: terminating on signal 15 from pid 1070 (python3)

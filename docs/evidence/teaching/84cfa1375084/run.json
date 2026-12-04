@@ -1,0 +1,25 @@
+{
+  "run_id": "84cfa1375084",
+  "seed": 42,
+  "cpus": 1,
+  "ram_mb": 16,
+  "commit": "c3ef75d64a8fc93ea84ca77ef4f0202c717363d9",
+  "dirty": false,
+  "kernel_sha256": "7868c2402d15473089c1550bed8879dd233dff7650413938b6a6d78515d8cfd4",
+  "bios_sha256": "c96ba9462497b6ed3e4dff091023eeb45512e0e266322d2552386a26ea9e1f95",
+  "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+  "cache": "none",
+  "transport": "VirtIO-MMIO v2",
+  "backend": "raw via NBD",
+  "repeat": 30,
+  "usertests_included": true,
+  "receipts": "persistent",
+  "variant": "user",
+  "strategy": "replay",
+  "cases": {
+    "F05": {
+      "status": "FAIL",
+      "reason": "service restart changed the committed receipt"
+    }
+  }
+}

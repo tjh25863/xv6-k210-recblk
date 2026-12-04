@@ -1,0 +1,710 @@
+[rustsbi] RustSBI version 0.1.1
+.______       __    __      _______.___________.  _______..______   __
+|   _  \     |  |  |  |    /       |           | /       ||   _  \ |  |
+|  |_)  |    |  |  |  |   |   (----`---|  |----`|   (----`|  |_)  ||  |
+|      /     |  |  |  |    \   \       |  |      \   \    |   _  < |  |
+|  |\  \----.|  `--'  |.----)   |      |  |  .----)   |   |  |_)  ||  |
+| _| `._____| \______/ |_______/       |__|  |_______/    |______/ |__|
+
+[rustsbi] Platform: QEMU (Version 0.1.0)
+[rustsbi] misa: RV64ACDFHIMSU
+[rustsbi] mideleg: 0x1666
+[rustsbi] medeleg: 0xb1ab
+[rustsbi-dtb] Hart count: cluster0 with 2 cores
+[rustsbi] Kernel entry: 0x80200000
+  (`-.            (`-.                            .-')       ('-.    _   .-')
+ ( OO ).        _(OO  )_                        .(  OO)    _(  OO)  ( '.( OO )_ 
+(_/.  \_)-. ,--(_/   ,. \  ,--.                (_)---\_)  (,------.  ,--.   ,--.) ,--. ,--.  
+ \  `.'  /  \   \   /(__/ /  .'       .-')     '  .-.  '   |  .---'  |   `.'   |  |  | |  |   
+  \     /\   \   \ /   / .  / -.    _(  OO)   ,|  | |  |   |  |      |         |  |  | | .-')
+   \   \ |    \   '   /, | .-.  '  (,------. (_|  | |  |  (|  '--.   |  |'.'|  |  |  |_|( OO )
+  .'    \_)    \     /__)' \  |  |  '------'   |  | |  |   |  .--'   |  |   |  |  |  | | `-' /
+ /  .'.  \      \   /    \  `'  /              '  '-'  '-. |  `---.  |  |   |  | ('  '-'(_.-'
+'--'   '--'      `-'      `----'                `-----'--' `------'  `--'   `--'   `-----'
+hart 0 init done
+hart 1 init done
+[EVT] {"seq":1,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":677423,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":2,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":697283,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":3,"source":"guest","event":"GUEST_READY","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":766789,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":4,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":795522,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+init: starting sh
+-> / $ blkverify seed
+[RECFS_READY] count=0 readonly=0
+BLKVERIFY_SEED OK
+-> / $ blkverify stress worka 1
+BLKVERIFY_STRESS file=worka OK
+-> / $ blkverify stress workb 1
+BLKVERIFY_STRESS file=workb OK
+-> / $ blkverify resources
+BLKVERIFY_RESOURCES procs=7 pages_free=2840 buffers_busy=0
+-> / $ drvtop
+DEV0 state=READY epoch=1 pid=3 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+DEV1 state=READY epoch=1 pid=4 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+RESOURCES processes=7 free_pages=2840
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":5,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":1,"ts":5935279,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":6,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":5955234,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":7,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":5974236,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 1373158607
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":8,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":6127783,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":9,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":6143450,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":10,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":6160141,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":11,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":257,"epoch":1,"attempt":1,"hart":0,"status":0,"ts":6174154,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":12,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":257,"epoch":2,"attempt":1,"hart":0,"status":0,"ts":6187120,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":13,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":257,"epoch":2,"attempt":2,"hart":0,"status":0,"ts":6226962,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":14,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":257,"epoch":2,"attempt":2,"hart":1,"status":0,"ts":6250400,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":15,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":258,"epoch":2,"attempt":0,"hart":1,"status":0,"ts":6263042,"pages":3,"op":1,"lba":4456,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1373158607 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1373158607
+BLKVERIFY_CHECK value=1373158607 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":16,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":1,"status":1,"ts":10931003,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blk[EVT] {"seq":17,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":1,"status":0,"ts":10949426,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":18,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":1,"status":0,"ts":10967054,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+verify write 239081664
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":19,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":0,"status":0,"ts":11102341,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":20,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":0,"status":0,"ts":11115967,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":21,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":0,"status":0,"ts":11134558,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":22,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":469,"epoch":2,"attempt":1,"hart":0,"status":0,"ts":11147768,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":23,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":469,"epoch":3,"attempt":1,"hart":0,"status":0,"ts":11160197,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":24,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":469,"epoch":3,"attempt":2,"hart":1,"status":0,"ts":11190516,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":25,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":469,"epoch":3,"attempt":2,"hart":1,"status":0,"ts":11212125,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":26,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":470,"epoch":3,"attempt":0,"hart":1,"status":0,"ts":11228881,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=239081664 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 239081664
+BLKVERIFY_CHECK value=239081664 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":27,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":1,"status":1,"ts":15239834,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":28,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":1,"status":0,"ts":15268628,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":29,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":1,"status":0,"ts":15280232,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 53710185
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":30,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":0,"status":0,"ts":15373815,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":31,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":0,"status":0,"ts":15386489,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":32,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":0,"status":0,"ts":15400166,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":33,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":694,"epoch":3,"attempt":1,"hart":0,"status":0,"ts":15413330,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":34,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":694,"epoch":4,"attempt":1,"hart":0,"status":0,"ts":15427748,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":35,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":694,"epoch":4,"attempt":2,"hart":1,"status":0,"ts":15464380,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":36,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":694,"epoch":4,"attempt":2,"hart":0,"status":0,"ts":15497697,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":37,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":695,"epoch":4,"attempt":0,"hart":0,"status":0,"ts":15510484,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=53710185 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 53710185
+BLKVERIFY_CHECK value=53710185 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":38,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":1,"ts":19980644,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":39,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":19996425,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":40,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":20008810,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+-> / $ blkverify GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+w[EVT] {"seq":41,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":20104819,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+r[EVT] {"seq":42,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":20118653,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+it[EVT] {"seq":43,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":20135914,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+e [EVT] {"seq":44,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":915,"epoch":4,"attempt":1,"hart":1,"status":0,"ts":20154652,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+1592[EVT] {"seq":45,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":915,"epoch":5,"attempt":1,"hart":1,"status":0,"ts":20176897,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+467582
+[EVT] {"seq":46,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":915,"epoch":5,"attempt":2,"hart":0,"status":0,"ts":20224651,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":47,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":915,"epoch":5,"attempt":2,"hart":1,"status":0,"ts":20253311,"pages":3,"op":1,"lba":32,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":48,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":916,"epoch":5,"attempt":0,"hart":1,"status":0,"ts":20268213,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1592467582 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1592467582
+BLKVERIFY_CHECK value=1592467582 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":49,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":1,"status":1,"ts":24923528,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":50,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":1,"status":0,"ts":24944953,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":51,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":1,"status":0,"ts":24967792,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 590620972
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":52,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":0,"status":0,"ts":25175588,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":53,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":0,"status":0,"ts":25198059,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":54,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":0,"status":0,"ts":25215405,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":55,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":1124,"epoch":5,"attempt":1,"hart":0,"status":0,"ts":25235150,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":56,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":1124,"epoch":6,"attempt":1,"hart":0,"status":0,"ts":25253489,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":57,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":1124,"epoch":6,"attempt":2,"hart":1,"status":0,"ts":25306223,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":58,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":1124,"epoch":6,"attempt":2,"hart":0,"status":0,"ts":25342353,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":59,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":1125,"epoch":6,"attempt":0,"hart":0,"status":0,"ts":25361853,"pages":3,"op":1,"lba":4106,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=590620972 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 590620972
+BLKVERIFY_CHECK value=590620972 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":60,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":1,"status":1,"ts":30267824,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkve[EVT] {"seq":61,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":1,"status":0,"ts":30292417,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+rify [EVT] {"seq":62,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":1,"status":0,"ts":30313976,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+write 525901257
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":63,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":0,"status":0,"ts":30441897,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":64,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":0,"status":0,"ts":30459097,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":65,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":0,"status":0,"ts":30475032,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":66,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":1342,"epoch":6,"attempt":1,"hart":0,"status":0,"ts":30489987,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":67,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":1342,"epoch":7,"attempt":1,"hart":0,"status":0,"ts":30504825,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":68,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":1342,"epoch":7,"attempt":2,"hart":0,"status":0,"ts":30543148,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":69,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":1342,"epoch":7,"attempt":2,"hart":1,"status":0,"ts":30574901,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":70,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":1343,"epoch":7,"attempt":0,"hart":1,"status":0,"ts":30589259,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=525901257 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 525901257
+BLKVERIFY_CHECK value=525901257 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":71,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":1,"ts":35207892,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkve[EVT] {"seq":72,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35237446,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ri[EVT] {"seq":73,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35251051,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+fy write 479341424
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":74,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35390635,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":75,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35404620,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":76,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35418577,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":77,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":1572,"epoch":7,"attempt":1,"hart":1,"status":0,"ts":35431637,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":78,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":1572,"epoch":8,"attempt":1,"hart":1,"status":0,"ts":35443239,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":79,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":1572,"epoch":8,"attempt":2,"hart":1,"status":0,"ts":35479381,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":80,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":1572,"epoch":8,"attempt":2,"hart":1,"status":0,"ts":35517874,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":81,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":1573,"epoch":8,"attempt":0,"hart":1,"status":0,"ts":35530208,"pages":3,"op":1,"lba":40,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=479341424 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 479341424
+BLKVERIFY_CHECK value=479341424 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":82,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":1,"status":1,"ts":40208701,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+bl[EVT] {"seq":83,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":1,"status":0,"ts":40225537,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+kv[EVT] {"seq":84,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":1,"status":0,"ts":40243876,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+erify write 299655413
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":85,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":0,"status":0,"ts":40373791,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":86,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":0,"status":0,"ts":40387640,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":87,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":0,"status":0,"ts":40401483,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":88,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":1794,"epoch":8,"attempt":1,"hart":0,"status":0,"ts":40415891,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":89,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":1794,"epoch":9,"attempt":1,"hart":0,"status":0,"ts":40428822,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":90,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":1794,"epoch":9,"attempt":2,"hart":1,"status":0,"ts":40461303,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":91,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":1794,"epoch":9,"attempt":2,"hart":1,"status":0,"ts":40501938,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":92,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":1795,"epoch":9,"attempt":0,"hart":1,"status":0,"ts":40514543,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=299655413 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 299655413
+BLKVERIFY_CHECK value=299655413 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":93,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":1,"ts":44912802,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":94,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":44925878,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":95,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":44939925,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 1581559893
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":96,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":45022954,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":97,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":45039272,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":98,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":45055189,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":99,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":2015,"epoch":9,"attempt":1,"hart":1,"status":0,"ts":45067963,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":100,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":2015,"epoch":10,"attempt":1,"hart":1,"status":0,"ts":45081634,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":101,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":2015,"epoch":10,"attempt":2,"hart":1,"status":0,"ts":45115237,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":102,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":2015,"epoch":10,"attempt":2,"hart":1,"status":0,"ts":45141324,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":103,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":2016,"epoch":10,"attempt":0,"hart":1,"status":0,"ts":45154283,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1581559893 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1581559893
+BLKVERIFY_CHECK value=1581559893 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":104,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":1,"ts":49674652,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blk[EVT] {"seq":105,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49695567,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+verify[EVT] {"seq":106,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49722094,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ write 220106708
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":107,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49798545,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":108,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49811742,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":109,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49827999,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":110,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":2236,"epoch":10,"attempt":1,"hart":0,"status":0,"ts":49843188,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":111,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":2236,"epoch":11,"attempt":1,"hart":0,"status":0,"ts":49857031,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":112,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":2236,"epoch":11,"attempt":2,"hart":0,"status":0,"ts":49891835,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":113,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":2236,"epoch":11,"attempt":2,"hart":1,"status":0,"ts":49922099,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":114,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":2237,"epoch":11,"attempt":0,"hart":1,"status":0,"ts":49934454,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=220106708 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 220106708
+BLKVERIFY_CHECK value=220106708 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":115,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":1,"status":1,"ts":54332950,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":116,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":1,"status":0,"ts":54346914,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":117,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":1,"status":0,"ts":54359085,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverGUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+i[EVT] {"seq":118,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":0,"status":0,"ts":54407663,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+f[EVT] {"seq":119,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":0,"status":0,"ts":54423623,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+y write[EVT] {"seq":120,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":0,"status":0,"ts":54449160,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ 1[EVT] {"seq":121,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":2440,"epoch":11,"attempt":1,"hart":0,"status":0,"ts":54467916,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+453[EVT] {"seq":122,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":2440,"epoch":12,"attempt":1,"hart":0,"status":0,"ts":54489013,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+201079
+[EVT] {"seq":123,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":2440,"epoch":12,"attempt":2,"hart":1,"status":0,"ts":54538238,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":124,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":2440,"epoch":12,"attempt":2,"hart":0,"status":0,"ts":54568234,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":125,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":2441,"epoch":12,"attempt":0,"hart":0,"status":0,"ts":54582924,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1453201079 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1453201079
+BLKVERIFY_CHECK value=1453201079 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":126,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":1,"status":1,"ts":58879686,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":127,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":1,"status":0,"ts":58896375,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":128,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":1,"status":0,"ts":58908001,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ blkverify write 159057GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+1[EVT] {"seq":129,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":0,"status":0,"ts":58988200,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+8[EVT] {"seq":130,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":0,"status":0,"ts":59002290,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+66
+[EVT] {"seq":131,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":0,"status":0,"ts":59032801,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":132,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":2661,"epoch":12,"attempt":1,"hart":0,"status":0,"ts":59049303,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":133,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":2661,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":59061820,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":134,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":2661,"epoch":13,"attempt":2,"hart":0,"status":0,"ts":59093905,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":135,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":2661,"epoch":13,"attempt":2,"hart":0,"status":0,"ts":59118767,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":136,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":2662,"epoch":13,"attempt":0,"hart":0,"status":0,"ts":59132119,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1590571866 OK
+-> / $ BLKVERIFY_STRESS file=workb OK
+BLKVERIFY_STRESS file=worka OK
+blkverify check 1590571866
+BLKVERIFY_CHECK value=1590571866 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":137,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":1,"ts":63630601,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":138,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63643387,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":139,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63661775,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 1915941033
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":140,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63811504,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":141,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63828023,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":142,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63844494,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":143,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":2864,"epoch":13,"attempt":1,"hart":0,"status":0,"ts":63858855,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":144,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":2864,"epoch":14,"attempt":1,"hart":0,"status":0,"ts":63871879,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":145,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":2864,"epoch":14,"attempt":2,"hart":0,"status":0,"ts":63907010,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":146,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":2864,"epoch":14,"attempt":2,"hart":1,"status":0,"ts":63942269,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":147,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":2865,"epoch":14,"attempt":0,"hart":1,"status":0,"ts":63955233,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1915941033 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1915941033
+BLKVERIFY_CHECK value=1915941033 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":148,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":0,"status":1,"ts":68152309,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":149,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":0,"status":0,"ts":68165130,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":150,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":0,"status":0,"ts":68183911,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify writeGUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+ 11[EVT] {"seq":151,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":1,"status":0,"ts":68250848,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":152,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":1,"status":0,"ts":68265579,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+7[EVT] {"seq":153,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":1,"status":0,"ts":68278163,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+116[EVT] {"seq":154,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":3089,"epoch":14,"attempt":1,"hart":1,"status":0,"ts":68294757,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+5723
+[EVT] {"seq":155,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":3089,"epoch":15,"attempt":1,"hart":1,"status":0,"ts":68318168,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":156,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":3089,"epoch":15,"attempt":2,"hart":0,"status":0,"ts":68350153,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":157,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":3089,"epoch":15,"attempt":2,"hart":0,"status":0,"ts":68377805,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":158,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":3090,"epoch":15,"attempt":0,"hart":0,"status":0,"ts":68396973,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1171165723 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1171165723
+BLKVERIFY_CHECK value=1171165723 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":159,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":1,"ts":72899491,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":160,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":72911210,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":161,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":72922526,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ blkverify write 186699714
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":162,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":73070035,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":163,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":73085157,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":164,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":73097919,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":165,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":3320,"epoch":15,"attempt":1,"hart":0,"status":0,"ts":73110665,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":166,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":3320,"epoch":16,"attempt":1,"hart":0,"status":0,"ts":73122355,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":167,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":3320,"epoch":16,"attempt":2,"hart":1,"status":0,"ts":73154008,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":168,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":3320,"epoch":16,"attempt":2,"hart":0,"status":0,"ts":73178647,"pages":3,"op":1,"lba":41,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":169,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":3321,"epoch":16,"attempt":0,"hart":0,"status":0,"ts":73190823,"pages":3,"op":1,"lba":4106,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=186699714 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 186699714
+BLKVERIFY_CHECK value=186699714 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":170,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":1,"ts":77126565,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify[EVT] {"seq":171,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77158354,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ w[EVT] {"seq":172,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77173612,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+rite 1268073013
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":173,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77260216,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":174,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77272686,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":175,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77286373,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":176,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":3545,"epoch":16,"attempt":1,"hart":1,"status":0,"ts":77298928,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":177,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":3545,"epoch":17,"attempt":1,"hart":1,"status":0,"ts":77309873,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":178,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":3545,"epoch":17,"attempt":2,"hart":1,"status":0,"ts":77340371,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":179,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":3545,"epoch":17,"attempt":2,"hart":1,"status":0,"ts":77363458,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":180,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":3546,"epoch":17,"attempt":0,"hart":1,"status":0,"ts":77375630,"pages":3,"op":1,"lba":40,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1268073013 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1268073013
+BLKVERIFY_CHECK value=1268073013 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":181,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":0,"status":1,"ts":81656875,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":182,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":0,"status":0,"ts":81672193,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":183,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":0,"status":0,"ts":81685820,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 906070GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+221
+[EVT] {"seq":184,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":1,"status":0,"ts":81765433,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":185,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":1,"status":0,"ts":81776262,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":186,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":1,"status":0,"ts":81787986,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":187,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":3763,"epoch":17,"attempt":1,"hart":1,"status":0,"ts":81799852,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":188,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":3763,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":81811835,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":189,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":3763,"epoch":18,"attempt":2,"hart":1,"status":0,"ts":81872143,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":190,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":3763,"epoch":18,"attempt":2,"hart":0,"status":0,"ts":81897506,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":191,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":3764,"epoch":18,"attempt":0,"hart":0,"status":0,"ts":81912196,"pages":3,"op":1,"lba":34,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=906070221 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 906070221
+BLKVERIFY_CHECK value=906070221 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":192,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":1,"ts":85998530,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":193,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86010295,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":194,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86022669,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ blkverify write 68252794
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":195,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86182237,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":196,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86193943,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":197,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86206490,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":198,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":3990,"epoch":18,"attempt":1,"hart":1,"status":0,"ts":86218579,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":199,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":3990,"epoch":19,"attempt":1,"hart":1,"status":0,"ts":86232048,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":200,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":3990,"epoch":19,"attempt":2,"hart":0,"status":0,"ts":86264446,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":201,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":3990,"epoch":19,"attempt":2,"hart":0,"status":0,"ts":86289127,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":202,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":3991,"epoch":19,"attempt":0,"hart":0,"status":0,"ts":86302432,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=68252794 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 68252794
+BLKVERIFY_CHECK value=68252794 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":203,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":1,"ts":90622072,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":204,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90633538,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":205,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90649506,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 63989048
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":206,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90798692,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":207,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90811624,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":208,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90825636,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":209,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":4214,"epoch":19,"attempt":1,"hart":0,"status":0,"ts":90838816,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":210,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":4214,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":90850805,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":211,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":4214,"epoch":20,"attempt":2,"hart":1,"status":0,"ts":90879160,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":212,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":4214,"epoch":20,"attempt":2,"hart":1,"status":0,"ts":90899440,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":213,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":4215,"epoch":20,"attempt":0,"hart":1,"status":0,"ts":90911245,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=63989048 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 63989048
+BLKVERIFY_CHECK value=63989048 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":214,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":1,"ts":95037632,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blk[EVT] {"seq":215,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95059833,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ver[EVT] {"seq":216,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95074971,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+ify write 201209006
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":217,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95152602,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":218,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95164995,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":219,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95178494,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":220,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":4444,"epoch":20,"attempt":1,"hart":0,"status":0,"ts":95203247,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":221,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":4444,"epoch":21,"attempt":1,"hart":0,"status":0,"ts":95219079,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":222,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":4444,"epoch":21,"attempt":2,"hart":1,"status":0,"ts":95251802,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":223,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":4444,"epoch":21,"attempt":2,"hart":1,"status":0,"ts":95273753,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":224,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":4445,"epoch":21,"attempt":0,"hart":1,"status":0,"ts":95286600,"pages":3,"op":1,"lba":40,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=201209006 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 201209006
+BLKVERIFY_CHECK value=201209006 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":225,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":1,"status":1,"ts":99504020,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":226,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":1,"status":0,"ts":99516259,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":227,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":1,"status":0,"ts":99527995,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 469521478
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":228,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":0,"status":0,"ts":99606673,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":229,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":0,"status":0,"ts":99618562,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":230,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":0,"status":0,"ts":99632108,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":231,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":4660,"epoch":21,"attempt":1,"hart":0,"status":0,"ts":99644892,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":232,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":4660,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":99657954,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":233,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":4660,"epoch":22,"attempt":2,"hart":0,"status":0,"ts":99689720,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":234,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":4660,"epoch":22,"attempt":2,"hart":1,"status":0,"ts":99712145,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":235,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":4661,"epoch":22,"attempt":0,"hart":1,"status":0,"ts":99725395,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=469521478 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 469521478
+BLKVERIFY_CHECK value=469521478 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":236,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":1,"ts":103307900,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":237,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103324853,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":238,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103338188,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 499635469
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":239,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103470846,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":240,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103486552,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":241,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103504802,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":242,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":4861,"epoch":22,"attempt":1,"hart":0,"status":0,"ts":103521019,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":243,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":4861,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":103534010,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":244,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":4861,"epoch":23,"attempt":2,"hart":0,"status":0,"ts":103574585,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":245,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":4861,"epoch":23,"attempt":2,"hart":0,"status":0,"ts":103603450,"pages":3,"op":1,"lba":36,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":246,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":4862,"epoch":23,"attempt":0,"hart":0,"status":0,"ts":103615788,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=499635469 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 499635469
+BLKVERIFY_CHECK value=499635469 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":247,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":1,"ts":107359893,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":248,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107374516,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":249,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107390348,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 1085242217
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":250,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107459298,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":251,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107471354,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":252,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107484888,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":253,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":5091,"epoch":23,"attempt":1,"hart":0,"status":0,"ts":107498000,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":254,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":5091,"epoch":24,"attempt":1,"hart":0,"status":0,"ts":107511475,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":255,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":5091,"epoch":24,"attempt":2,"hart":1,"status":0,"ts":107545549,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":256,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":5091,"epoch":24,"attempt":2,"hart":0,"status":0,"ts":107569651,"pages":3,"op":1,"lba":39,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":257,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":5092,"epoch":24,"attempt":0,"hart":0,"status":0,"ts":107583252,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1085242217 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1085242217
+BLKVERIFY_CHECK value=1085242217 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":258,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":1,"status":1,"ts":111445247,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":259,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":1,"status":0,"ts":111459437,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":260,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":1,"status":0,"ts":111478810,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 1292825379
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":261,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":0,"status":0,"ts":111611919,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":262,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":0,"status":0,"ts":111627157,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":263,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":0,"status":0,"ts":111642288,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":264,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":5323,"epoch":24,"attempt":1,"hart":0,"status":0,"ts":111655391,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":265,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":5323,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":111668784,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":266,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":5323,"epoch":25,"attempt":2,"hart":0,"status":0,"ts":111701127,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":267,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":5323,"epoch":25,"attempt":2,"hart":1,"status":0,"ts":111738222,"pages":3,"op":1,"lba":43,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":268,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":5324,"epoch":25,"attempt":0,"hart":1,"status":0,"ts":111753853,"pages":3,"op":1,"lba":4106,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1292825379 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1292825379
+BLKVERIFY_CHECK value=1292825379 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":269,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":1,"status":1,"ts":115571759,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":270,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115589142,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":271,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115602289,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 56985562
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":272,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115747449,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":273,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115759787,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":274,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115774961,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":275,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":5542,"epoch":25,"attempt":1,"hart":0,"status":0,"ts":115793109,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":276,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":5542,"epoch":26,"attempt":1,"hart":0,"status":0,"ts":115809913,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":277,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":5542,"epoch":26,"attempt":2,"hart":1,"status":0,"ts":115839565,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":278,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":5542,"epoch":26,"attempt":2,"hart":1,"status":0,"ts":115872721,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":279,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":5543,"epoch":26,"attempt":0,"hart":1,"status":0,"ts":115884849,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=56985562 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 56985562
+BLKVERIFY_CHECK value=56985562 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":280,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":1,"ts":119607263,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":281,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119621716,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":282,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119634121,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify writGUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+e 1[EVT] {"seq":283,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119692476,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+2[EVT] {"seq":284,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119705036,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+0[EVT] {"seq":285,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119722526,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+526[EVT] {"seq":286,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":5764,"epoch":26,"attempt":1,"hart":1,"status":0,"ts":119738565,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+45[EVT] {"seq":287,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":5764,"epoch":27,"attempt":1,"hart":1,"status":0,"ts":119756438,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+96
+[EVT] {"seq":288,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":5764,"epoch":27,"attempt":2,"hart":0,"status":0,"ts":119799658,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":289,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":5764,"epoch":27,"attempt":2,"hart":1,"status":0,"ts":119825213,"pages":3,"op":1,"lba":33,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":290,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":5765,"epoch":27,"attempt":0,"hart":1,"status":0,"ts":119838562,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1205264596 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1205264596
+BLKVERIFY_CHECK value=1205264596 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":291,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":0,"status":1,"ts":123621012,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":292,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":0,"status":0,"ts":123634009,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ [EVT] {"seq":293,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":0,"status":0,"ts":123651229,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 4270GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+0[EVT] {"seq":294,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":1,"status":0,"ts":123725062,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+0[EVT] {"seq":295,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":1,"status":0,"ts":123739052,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+5[EVT] {"seq":296,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":1,"status":0,"ts":123753235,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+97[EVT] {"seq":297,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":5972,"epoch":27,"attempt":1,"hart":1,"status":0,"ts":123768906,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+
+[EVT] {"seq":298,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":5972,"epoch":28,"attempt":1,"hart":1,"status":0,"ts":123784601,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":299,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":5972,"epoch":28,"attempt":2,"hart":1,"status":0,"ts":123817795,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":300,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":5972,"epoch":28,"attempt":2,"hart":1,"status":0,"ts":123841891,"pages":3,"op":1,"lba":42,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":301,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":5973,"epoch":28,"attempt":0,"hart":1,"status":0,"ts":123854427,"pages":3,"op":1,"lba":4106,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=427000597 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 427000597
+BLKVERIFY_CHECK value=427000597 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":302,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":1,"status":1,"ts":127542176,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+[EVT] {"seq":303,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":1,"status":0,"ts":127554282,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":304,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":1,"status":0,"ts":127569750,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+-> / $ blkverify write 1537640409
+GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+[EVT] {"seq":305,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":0,"status":0,"ts":127694005,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":306,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":0,"status":0,"ts":127706346,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":307,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":0,"status":0,"ts":127719997,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":308,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":6190,"epoch":28,"attempt":1,"hart":0,"status":0,"ts":127735985,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":309,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":6190,"epoch":29,"attempt":1,"hart":0,"status":0,"ts":127752484,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":310,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":6190,"epoch":29,"attempt":2,"hart":0,"status":0,"ts":127785971,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":311,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":6190,"epoch":29,"attempt":2,"hart":0,"status":0,"ts":127813868,"pages":3,"op":1,"lba":37,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":312,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":6191,"epoch":29,"attempt":0,"hart":0,"status":0,"ts":127827890,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1537640409 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1537640409
+BLKVERIFY_CHECK value=1537640409 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":313,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":1,"status":1,"ts":131600378,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blk[EVT] {"seq":314,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":1,"status":0,"ts":131619625,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":315,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":1,"status":0,"ts":131638226,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+verify write 1395616197
+GUEST_TLB_ACK hart=0 mask=3 ipi=0 timer=2 sent=1
+[EVT] {"seq":316,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":0,"status":0,"ts":131774855,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":317,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":0,"status":0,"ts":131791789,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":318,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":0,"status":0,"ts":131805999,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":319,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":6416,"epoch":29,"attempt":1,"hart":0,"status":0,"ts":131822117,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":320,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":6416,"epoch":30,"attempt":1,"hart":0,"status":0,"ts":131835597,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":321,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":6416,"epoch":30,"attempt":2,"hart":1,"status":0,"ts":131869089,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":322,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":6416,"epoch":30,"attempt":2,"hart":1,"status":0,"ts":131897209,"pages":3,"op":2,"lba":1059,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":323,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":6417,"epoch":30,"attempt":0,"hart":1,"status":0,"ts":131910687,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1395616197 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1395616197
+BLKVERIFY_CHECK value=1395616197 OK
+-> / $ blkverify stress worka 20 &
+-> / $ blkverify stress workb 20 &
+-> / $ drvtop fault 0 recv
+[EVT] {"seq":324,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":0,"status":1,"ts":135860447,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+FAULT_ARMED dev=0 mode=recv
+-> / $ [EVT] {"seq":325,"source":"guest","event":"GUEST_FREEZE","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":135895806,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":326,"source":"guest","event":"GUEST_REVOKE","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":135912872,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+blkverify write 15GUEST_TLB_ACK hart=1 mask=3 ipi=0 timer=1 sent=1
+0[EVT] {"seq":327,"source":"guest","event":"GUEST_TLB_ACK","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":135993200,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+6[EVT] {"seq":328,"source":"guest","event":"GUEST_ENTER_RESET","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":136005783,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+08[EVT] {"seq":329,"source":"guest","event":"GUEST_RESET_CONFIRMED","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":136027051,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+39[EVT] {"seq":330,"source":"guest","event":"GUEST_DMA_FREE","dev_id":0,"req_id":6642,"epoch":30,"attempt":1,"hart":1,"status":0,"ts":136044805,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+11
+[EVT] {"seq":331,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":6642,"epoch":31,"attempt":1,"hart":0,"status":0,"ts":136065249,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":332,"source":"guest","event":"GUEST_REPLAY","dev_id":0,"req_id":6642,"epoch":31,"attempt":2,"hart":1,"status":0,"ts":136101072,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":333,"source":"guest","event":"GUEST_COMPLETE","dev_id":0,"req_id":6642,"epoch":31,"attempt":2,"hart":1,"status":0,"ts":136129413,"pages":3,"op":1,"lba":38,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":334,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":6643,"epoch":31,"attempt":0,"hart":1,"status":0,"ts":136142655,"pages":3,"op":2,"lba":50,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+BLKVERIFY_WRITE value=1506083911 OK
+-> / $ BLKVERIFY_STRESS file=worka OK
+BLKVERIFY_STRESS file=workb OK
+blkverify check 1506083911
+BLKVERIFY_CHECK value=1506083911 OK
+-> / $ blkverify resources
+BLKVERIFY_RESOURCES procs=7 pages_free=2840 buffers_busy=0
+-> / $ drvtop
+DEV0 state=READY epoch=31 pid=249 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=90 rejected=0 recoveries=30 recovery_us=24687
+DEV1 state=READY epoch=1 pid=4 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+RESOURCES processes=7 free_pages=2840
+-> / $ qemu-system-riscv64: terminating on signal 15 from pid 1070 (python3)

@@ -1,0 +1,25 @@
+{
+  "run_id": "09ab04f719dc",
+  "seed": 42,
+  "cpus": 1,
+  "ram_mb": 16,
+  "commit": "3820a41b36bf77ee25c1dbe85af388f4c6a5d1fd",
+  "dirty": false,
+  "kernel_sha256": "fbdb62f7dce765250cc72ec732d542373f6d7b4b731a240d357429dd465e3327",
+  "bios_sha256": "c96ba9462497b6ed3e4dff091023eeb45512e0e266322d2552386a26ea9e1f95",
+  "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+  "cache": "none",
+  "transport": "VirtIO-MMIO v2",
+  "backend": "raw via NBD",
+  "repeat": 30,
+  "usertests_included": false,
+  "receipts": "persistent",
+  "variant": "user",
+  "strategy": "replay",
+  "cases": {
+    "F00": {
+      "status": "FAIL",
+      "reason": "missing serial '-> [^\\\\n]* \\\\$ ': '\"bytes\":0,\"provided_req_id\":0,\"provided_epoch\":0,\"provided_attempt\":0}\\nFAT32_MOUNT_FAILED\\n[EVT] {\"seq\":42,\"source\":\"guest\",\"event\":\"GUEST_RESET_CONFIRMED\",\"dev_id\":1,\"req_id\":0,\"epoch\":3,\"attempt\":0,\"hart\":0,\"status\":0,\"ts\":1345587,\"pages\":3,\"op\":0,\"lba\":0,\"bytes\":0,\"provided_req_id\":0,\"provided_epoch\":0,\"provided_attempt\":0}\\n[EVT] {\"seq\":43,\"source\":\"guest\",\"event\":\"GUEST_DMA_FREE\",\"dev_id\":1,\"req_id\":0,\"epoch\":3,\"attempt\":0,\"hart\":0,\"status\":0,\"ts\":1356933,\"pages\":3,\"op\":0,\"lba\":0,\"bytes\":0,\"provided_req_id\":0,\"provided_epoch\":0,\"provided_attempt\":0}\\n[EVT] {\"seq\":44,\"source\":\"guest\",\"event\":\"GUEST_ENTER_UNAVAILABLE\",\"dev_id\":1,\"req_id\":0,\"epoch\":3,\"attempt\":0,\"hart\":0,\"status\":-7,\"ts\":1367527,\"pages\":0,\"op\":0,\"lba\":0,\"bytes\":0,\"provided_req_id\":0,\"provided_epoch\":0,\"provided_attempt\":0}\\n'"
+    }
+  }
+}

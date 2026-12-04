@@ -1,0 +1,25 @@
+{
+  "run_id": "81f43e220c77",
+  "seed": 42,
+  "cpus": 2,
+  "ram_mb": 16,
+  "commit": "e4fb80ae28bdbf53a714f90bcd1f80db183ca3c0",
+  "dirty": false,
+  "kernel_sha256": "571b9652dfc6b59e2d01c55abacf14627c237d7b316bb7fd0497c9156220a147",
+  "bios_sha256": "c96ba9462497b6ed3e4dff091023eeb45512e0e266322d2552386a26ea9e1f95",
+  "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+  "cache": "none",
+  "transport": "VirtIO-MMIO v2",
+  "backend": "raw via NBD",
+  "repeat": 30,
+  "usertests_included": false,
+  "receipts": "persistent",
+  "variant": "user",
+  "strategy": "replay",
+  "cases": {
+    "F01": {
+      "status": "FAIL",
+      "reason": "missing event GUEST_TLB_ACK {'dev_id': 0, 'epoch': 1}"
+    }
+  }
+}
