@@ -67,9 +67,9 @@ same_key(const struct recfs_key *a, const struct recfs_key *b)
 static int
 find_key(const struct recfs_key *key)
 {
-  for (uint32 slot = 0; slot < count; slot++)
-    if (same_key(key, &receipts[slot].key))
-      return slot;
+  // TODO(EXP3): Find the committed receipt whose full OpKey matches.
+  // Until implemented, the server treats a retry as a fresh append.
+  (void)key;
   return -1;
 }
 
