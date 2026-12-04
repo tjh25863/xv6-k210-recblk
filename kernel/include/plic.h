@@ -82,6 +82,7 @@
 #ifdef QEMU     // QEMU 
 #define UART_IRQ    10 
 #define DISK_IRQ    1
+#define REC_IRQ     2
 #else           // k210 
 #define UART_IRQ    33
 #define DISK_IRQ    27

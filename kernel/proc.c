@@ -24,6 +24,13 @@ struct proc *initproc;
 int nextpid = 1;
 struct spinlock pid_lock;
 
+#ifdef RECBLK
+#include "include/blkdev.h"
+#include "include/console.h"
+#include "include/elf.h"
+#include "include/recfsipc.h"
+#endif
+
 extern void forkret(void);
 extern void swtch(struct context*, struct context*);
 static void wakeup1(struct proc *chan);
@@ -143,9 +150,11 @@ found:
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == NULL){
+    freeproc(p);
     release(&p->lock);
     return NULL;
   }
+  memset(p->trapframe, 0, PGSIZE);
 
   // An empty user page table.
   // And an identical kernel page table for this proc.
@@ -190,6 +199,11 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->cwd = 0;
+  p->caps = 0;
+  p->blk_dev = -1;
+  p->blk_epoch = 0;
+  p->tmask = 0;
   p->state = UNUSED;
 }
 
@@ -310,6 +324,105 @@ userinit(void)
   #endif
 }
 
+#ifdef RECBLK
+extern const char drvinit_elf[], drvinit_elf_end[];
+extern const char virtblkd_elf[], virtblkd_elf_end[];
+extern const char recfsd_elf[], recfsd_elf_end[];
+
+static const struct {
+  const char *name;
+  const char *begin;
+  const char *end;
+} boot_programs[] = {
+  [BOOT_DRVINIT] = {"drvinit", drvinit_elf, drvinit_elf_end},
+  [BOOT_VIRTBLKD] = {"virtblkd", virtblkd_elf, virtblkd_elf_end},
+  [BOOT_RECFSD] = {"recfsd", recfsd_elf, recfsd_elf_end},
+};
+
+// Load trusted, linked-in ELF segments without using any file system path.
+static int
+load_boot_elf(struct proc *p, const char *image, uint64 length)
+{
+  struct elfhdr elf;
+  if (length < sizeof(elf))
+    return -1;
+  memmove(&elf, image, sizeof(elf));
+  if (elf.magic != ELF_MAGIC ||
+      elf.phentsize != sizeof(struct proghdr) || elf.phoff > length ||
+      elf.phnum > (length - elf.phoff) / sizeof(struct proghdr))
+    return -1;
+
+  int entry_found = 0;
+  for (uint i = 0; i < elf.phnum; ++i) {
+    struct proghdr ph;
+    memmove(&ph, image + elf.phoff + i * sizeof(ph), sizeof(ph));
+    if (ph.type != ELF_PROG_LOAD)
+      continue;
+    if (ph.off > length || ph.filesz > length - ph.off ||
+        ph.memsz < ph.filesz || ph.vaddr < p->sz ||
+        ph.vaddr > MAXUVA - 2 * PGSIZE || ph.vaddr % PGSIZE ||
+        ph.memsz > MAXUVA - ph.vaddr - 2 * PGSIZE)
+      return -1;
+
+    uint64 end = ph.vaddr + ph.memsz;
+    uint64 sz = uvmalloc(p->pagetable, p->kpagetable, p->sz, end);
+    if (sz == 0)
+      return -1;
+    p->sz = sz;
+    if (copyout(p->pagetable, ph.vaddr, (char *)image + ph.off, ph.filesz) < 0)
+      return -1;
+    if (elf.entry >= ph.vaddr && elf.entry < end && (ph.flags & ELF_PROG_FLAG_EXEC))
+      entry_found = 1;
+  }
+  if (!entry_found)
+    return -1;
+
+  uint64 guard = PGROUNDUP(p->sz);
+  uint64 stack = uvmalloc(p->pagetable, p->kpagetable, p->sz, guard + 2 * PGSIZE);
+  if (stack == 0)
+    return -1;
+  p->sz = stack;
+  uvmclear(p->pagetable, guard);
+  p->trapframe->epc = elf.entry;
+  p->trapframe->sp = stack;
+  return 0;
+}
+
+int
+proc_boot_spawn(int kind, int arg, uint caps,
+                int (*setup)(struct proc *, void *), void *ctx)
+{
+  if (kind < 0 || kind >= NELEM(boot_programs) || !boot_programs[kind].begin)
+    return -1;
+
+  struct proc *parent = myproc();
+  struct proc *p = allocproc();
+  if (!p)
+    return -1;
+  const char *image = boot_programs[kind].begin;
+  if (load_boot_elf(p, image, boot_programs[kind].end - image) < 0)
+    goto failed;
+
+  p->caps = caps | CAP_BOOT_BUNDLE;
+  p->blk_dev = -1;
+  p->parent = parent ? parent : initproc;
+  p->trapframe->a0 = arg;
+  safestrcpy(p->name, boot_programs[kind].name, sizeof(p->name));
+  if (setup && setup(p, ctx) < 0)
+    goto failed;
+
+  int pid = p->pid;
+  p->state = RUNNABLE;
+  release(&p->lock);
+  return pid;
+
+failed:
+  freeproc(p);
+  release(&p->lock);
+  return -1;
+}
+#endif
+
 // Grow or shrink user memory by n bytes.
 // Return 0 on success, -1 on failure.
 int
@@ -367,7 +480,7 @@ fork(void)
   for(i = 0; i < NOFILE; i++)
     if(p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
-  np->cwd = edup(p->cwd);
+  np->cwd = p->cwd ? edup(p->cwd) : 0;
 
   safestrcpy(np->name, p->name, sizeof(p->name));
 
@@ -417,6 +530,11 @@ exit(int status)
   if(p == initproc)
     panic("init exiting");
 
+#ifdef RECBLK
+  recfs_ipc_exit(p);
+  blk_proc_exit(p);
+#endif
+
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){
@@ -426,7 +544,8 @@ exit(int status)
     }
   }
 
-  eput(p->cwd);
+  if (p->cwd)
+    eput(p->cwd);
   p->cwd = 0;
 
   // we might re-parent a child to init. we can't be precise about
@@ -472,8 +591,8 @@ exit(int status)
 
 // Wait for a child process to exit and return its pid.
 // Return -1 if this process has no children.
-int
-wait(uint64 addr)
+static int
+wait_child(uint64 addr, int target)
 {
   struct proc *np;
   int havekids, pid;
@@ -494,6 +613,10 @@ wait(uint64 addr)
         // np->parent can't change between the check and the acquire()
         // because only the parent changes it, and we're the parent.
         acquire(&np->lock);
+        if (target && np->pid != target) {
+          release(&np->lock);
+          continue;
+        }
         havekids = 1;
         if(np->state == ZOMBIE){
           // Found one.
@@ -521,6 +644,18 @@ wait(uint64 addr)
     // Wait for a child to exit.
     sleep(p, &p->lock);  //DOC: wait-sleep
   }
+}
+
+int
+wait(uint64 addr)
+{
+  return wait_child(addr, 0);
+}
+
+int
+proc_boot_reap(int pid)
+{
+  return pid > 0 ? wait_child(0, pid) : -1;
 }
 
 // Per-CPU process scheduler.
@@ -615,20 +750,28 @@ yield(void)
 void
 forkret(void)
 {
-  // printf("run in forkret\n");
-  static int first = 1;
-
+  struct proc *p = myproc();
   // Still holding p->lock from scheduler.
-  release(&myproc()->lock);
+  release(&p->lock);
 
-  if (first) {
-    // File system initialization must be run in the context of a
-    // regular process (e.g., because it calls sleep), and thus cannot
-    // be run from main().
-    // printf("[forkret]first scheduling\n");
-    first = 0;
-    fat32_init();
-    myproc()->cwd = ename("/");
+  if (p == initproc) {
+#ifdef RECBLK
+    int mounted = blk_wait_ready(0) == 0 && fat32_init() == 0;
+    if (!mounted) {
+      // Keep the system responsive even when no root directory is available.
+      printf("FAT32_MOUNT_FAILED\n");
+      for (;;) {
+        char input[32];
+        int n = devsw[CONSOLE].read(0, (uint64)input, sizeof(input));
+        if (n > 0)
+          printf("FAT32 offline; inspect host image and restart\n");
+      }
+    }
+#else
+    if (fat32_init() < 0)
+      panic("FAT32 mount");
+#endif
+    p->cwd = ename("/");
   }
 
   usertrapret();
@@ -706,7 +849,15 @@ kill(int pid)
 
   for(p = proc; p < &proc[NPROC]; p++){
     acquire(&p->lock);
-    if(p->pid == pid){
+    if(p->pid == pid && p->state != UNUSED){
+      if (p == initproc
+#ifdef RECBLK
+          || (p->caps & CAP_DRV_MGR)
+#endif
+      ) {
+        release(&p->lock);
+        return -1;
+      }
       p->killed = 1;
       if(p->state == SLEEPING){
         // Wake process from sleep().

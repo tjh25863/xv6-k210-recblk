@@ -16,6 +16,11 @@
 #include "include/vm.h"
 #include "include/disk.h"
 #include "include/buf.h"
+#ifdef RECBLK
+#include "include/blkdev.h"
+#include "include/recfsipc.h"
+#include "include/tlb.h"
+#endif
 #ifndef QEMU
 #include "include/sdcard.h"
 #include "include/fpioa.h"
@@ -52,10 +57,18 @@ main(unsigned long hartid, unsigned long dtb_pa)
     fpioa_pin_init();
     dmac_init();
     #endif 
+#ifdef RECBLK
+    blk_init();
+    recfs_ipc_init();
+#endif
     disk_init();
     binit();         // buffer cache
     fileinit();      // file table
-    userinit();      // first user process
+    userinit();      // first regular user process (mounts FAT32)
+#ifdef RECBLK
+    if (proc_boot_spawn(BOOT_DRVINIT, 0, CAP_BOOT_BUNDLE | CAP_DRV_MGR, 0, 0) < 0)
+      panic("drvinit boot");
+#endif
     printf("hart 0 init done\n");
     
     for(int i = 1; i < NCPU; i++) {
@@ -77,7 +90,10 @@ main(unsigned long hartid, unsigned long dtb_pa)
     kvminithart();
     trapinithart();
     plicinithart();  // ask PLIC for device interrupts
-    printf("hart 1 init done\n");
+    printf("hart %d init done\n", (int)hartid);
   }
+#ifdef RECBLK
+  blk_tlb_online();
+#endif
   scheduler();
 }

@@ -20,6 +20,8 @@ struct buf {
 void            binit(void);
 struct buf*     bread(uint, uint);
 void            brelse(struct buf*);
-void            bwrite(struct buf*);
+int             bwrite(struct buf*);
+
+uint            bcache_busy(void);
 
 #endif

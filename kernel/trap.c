@@ -12,6 +12,10 @@
 #include "include/console.h"
 #include "include/timer.h"
 #include "include/disk.h"
+#ifdef RECBLK
+#include "include/blkdev.h"
+#include "include/tlb.h"
+#endif
 
 extern char trampoline[], uservec[], userret[];
 
@@ -187,7 +191,15 @@ int devintr(void) {
 	uint64 scause = r_scause();
 
 	#ifdef QEMU 
-	// handle external interrupt 
+	if (scause == 0x8000000000000001L) {
+#ifdef RECBLK
+		blk_tlb_interrupt();
+#else
+		w_sip(r_sip() & ~2UL);
+#endif
+		return 1;
+	}
+	// handle external interrupt
 	if ((0x8000000000000000L & scause) && 9 == (scause & 0xff)) 
 	#else 
 	// on k210, supervisor software interrupt is used 
@@ -200,13 +212,23 @@ int devintr(void) {
 		if (UART_IRQ == irq) {
 			// keyboard input 
 			int c = sbi_console_getchar();
+#ifdef RECBLK
+			if (c != -1 && !blk_console_control(c)) {
+#else
 			if (-1 != c) {
+#endif
 				consoleintr(c);
 			}
 		}
+#ifdef RECBLK
+		else if (DISK_IRQ == irq || REC_IRQ == irq) {
+			blk_irq(irq - DISK_IRQ);
+		}
+#else
 		else if (DISK_IRQ == irq) {
 			disk_intr();
 		}
+#endif
 		else if (irq) {
 			printf("unexpected interrupt irq = %d\n", irq);
 		}

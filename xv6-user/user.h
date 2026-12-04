@@ -34,6 +34,27 @@ int trace(int mask);
 int sysinfo(struct sysinfo *);
 int rename(char *old, char *new);
 
+struct blk_driver_config;
+struct blk_req_msg;
+struct blk_cpl_msg;
+struct blk_snapshot;
+struct blk_resources;
+int drv_spawn(int dev);
+int drv_wait_evt(void);
+int drv_recover(int dev);
+int drv_ready(int phase, struct blk_driver_config *);
+int drv_recv(struct blk_req_msg *);
+int drv_wait_irq(void);
+int drv_complete(struct blk_cpl_msg *);
+int blk_stat(int dev, struct blk_snapshot *);
+int blk_raw_io(int op, uint64 lba, int nsectors, void *buf);
+int recfs_ipc(int action, void *message);
+int blk_flush(void);
+int blk_resources(struct blk_resources *);
+int blk_fault(int dev, int mode);
+int blk_seek(int fd, uint32 offset);
+uint64 blk_time(void);
+
 // ulib.c
 int stat(const char*, struct stat*);
 char* strcpy(char*, const char*);

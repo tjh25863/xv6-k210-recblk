@@ -96,5 +96,8 @@ kalloc(void)
 uint64
 freemem_amount(void)
 {
-  return kmem.npage << PGSHIFT;
+  acquire(&kmem.lock);
+  uint64 bytes = kmem.npage << PGSHIFT;
+  release(&kmem.lock);
+  return bytes;
 }

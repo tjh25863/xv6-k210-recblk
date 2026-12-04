@@ -51,14 +51,16 @@ struct dirent {
 };
 
 int             fat32_init(void);
+int             fat32_readonly(void);
+int             fat32_sync(void);
 struct dirent*  dirlookup(struct dirent *entry, char *filename, uint *poff);
 char*           formatname(char *name);
-void            emake(struct dirent *dp, struct dirent *ep, uint off);
+int             emake(struct dirent *dp, struct dirent *ep, uint off);
 struct dirent*  ealloc(struct dirent *dp, char *name, int attr);
 struct dirent*  edup(struct dirent *entry);
-void            eupdate(struct dirent *entry);
-void            etrunc(struct dirent *entry);
-void            eremove(struct dirent *entry);
+int             eupdate(struct dirent *entry);
+int             etrunc(struct dirent *entry);
+int             eremove(struct dirent *entry);
 void            eput(struct dirent *entry);
 void            estat(struct dirent *ep, struct stat *st);
 void            elock(struct dirent *entry);

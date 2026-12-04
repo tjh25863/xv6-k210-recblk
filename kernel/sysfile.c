@@ -20,6 +20,12 @@
 #include "include/string.h"
 #include "include/printf.h"
 #include "include/vm.h"
+#include "include/disk.h"
+#include "include/blk_resources.h"
+#include "include/kalloc.h"
+#ifdef RECBLK
+#include "include/blockipc.h"
+#endif
 
 
 // Fetch the nth word-sized system call argument as a file descriptor
@@ -171,6 +177,8 @@ sys_open(void)
   if(argstr(0, path, FAT32_MAX_PATH) < 0 || argint(1, &omode) < 0)
     return -1;
 
+  if (fat32_readonly() && (omode & (O_CREATE | O_TRUNC | O_WRONLY | O_RDWR)))
+    return -1;
   if(omode & O_CREATE){
     ep = create(path, T_FILE, omode);
     if(ep == NULL){
@@ -197,8 +205,12 @@ sys_open(void)
     return -1;
   }
 
-  if(!(ep->attribute & ATTR_DIRECTORY) && (omode & O_TRUNC)){
-    etrunc(ep);
+  if (!(ep->attribute & ATTR_DIRECTORY) && (omode & O_TRUNC) && etrunc(ep) < 0) {
+    myproc()->ofile[fd] = 0;
+    fileclose(f);
+    eunlock(ep);
+    eput(ep);
+    return -1;
   }
 
   f->type = FD_ENTRY;
@@ -394,22 +406,21 @@ sys_remove(void)
     return -1;
   }
   
-  if((ep = ename(path)) == NULL){
+  if (fat32_readonly() || (ep = ename(path)) == NULL)
     return -1;
-  }
   elock(ep);
-  if((ep->attribute & ATTR_DIRECTORY) && !isdirempty(ep)){
+  if (!ep->parent || ((ep->attribute & ATTR_DIRECTORY) && !isdirempty(ep))) {
       eunlock(ep);
       eput(ep);
       return -1;
   }
   elock(ep->parent);      // Will this lead to deadlock?
-  eremove(ep);
+  int result = eremove(ep);
   eunlock(ep->parent);
   eunlock(ep);
   eput(ep);
 
-  return 0;
+  return result;
 }
 
 // Must hold too many locks at a time! It's possible to raise a deadlock.
@@ -418,14 +429,15 @@ uint64
 sys_rename(void)
 {
   char old[FAT32_MAX_PATH], new[FAT32_MAX_PATH];
-  if (argstr(0, old, FAT32_MAX_PATH) < 0 || argstr(1, new, FAT32_MAX_PATH) < 0) {
+  if (fat32_readonly() || argstr(0, old, FAT32_MAX_PATH) < 0 ||
+      argstr(1, new, FAT32_MAX_PATH) < 0) {
       return -1;
   }
 
   struct dirent *src = NULL, *dst = NULL, *pdst = NULL;
   int srclock = 0;
   char *name;
-  if ((src = ename(old)) == NULL || (pdst = enameparent(new, old)) == NULL
+  if ((src = ename(old)) == NULL || !src->parent || (pdst = enameparent(new, old)) == NULL
       || (name = formatname(old)) == NULL) {
     goto fail;          // src doesn't exist || dst parent doesn't exist || illegal new name
   }
@@ -457,16 +469,30 @@ sys_rename(void)
   }
 
   if (dst) {
-    eremove(dst);
+    int removed = eremove(dst);
     eunlock(dst);
+    if (removed < 0) {
+      eunlock(pdst);
+      goto fail;
+    }
   }
-  memmove(src->filename, name, FAT32_MAX_FILENAME);
-  emake(pdst, src, off);
+  char previous[FAT32_MAX_FILENAME + 1];
+  memmove(previous, src->filename, sizeof(previous));
+  safestrcpy(src->filename, name, sizeof(src->filename));
+  if (off == ~0U || emake(pdst, src, off) < 0) {
+    memmove(src->filename, previous, sizeof(previous));
+    eunlock(pdst);
+    goto fail;
+  }
   if (src->parent != pdst) {
     eunlock(pdst);
     elock(src->parent);
   }
-  eremove(src);
+  if (eremove(src) < 0) {
+    memmove(src->filename, previous, sizeof(previous));
+    eunlock(src->parent);
+    goto fail;
+  }
   eunlock(src->parent);
   struct dirent *psrc = src->parent;  // src must not be root, or it won't pass the for-loop test
   src->parent = edup(pdst);
@@ -493,4 +519,48 @@ fail:
   if (src)
     eput(src);
   return -1;
+}
+
+uint64
+sys_blk_flush(void)
+{
+  return fat32_sync();
+}
+
+uint64
+sys_blk_resources(void)
+{
+  uint64 addr;
+  if (argaddr(0, &addr) < 0)
+    return -1;
+  struct blk_resources snapshot = {
+    .procs = procnum(),
+    .pages_free = freemem_amount() / PGSIZE,
+    .buffers_busy = bcache_busy(),
+  };
+  return copyout(myproc()->pagetable, addr, (char *)&snapshot, sizeof(snapshot));
+}
+
+uint64
+sys_blk_seek(void)
+{
+  struct file *f;
+  int offset;
+  if (argfd(0, 0, &f) < 0 || argint(1, &offset) < 0 || offset < 0 ||
+      f->type != FD_ENTRY || (f->ep->attribute & ATTR_DIRECTORY))
+    return -1;
+  elock(f->ep);
+  int result = -1;
+  if ((uint)offset <= f->ep->file_size) {
+    f->off = offset;
+    result = 0;
+  }
+  eunlock(f->ep);
+  return result;
+}
+
+uint64
+sys_blk_time(void)
+{
+  return r_time();
 }

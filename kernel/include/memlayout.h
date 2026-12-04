@@ -47,6 +47,8 @@
 #ifdef QEMU
 // virtio mmio interface
 #define VIRTIO0                 0x10001000
+#define VIRTIO1                 0x10002000L
+#define VIRTIO1_V               (VIRTIO1 + VIRT_OFFSET)
 #define VIRTIO0_V               (VIRTIO0 + VIRT_OFFSET)
 #endif
 
@@ -102,7 +104,11 @@
 #define KERNBASE                0x80200000
 #endif
 
+#ifdef QEMU
+#define PHYSTOP                 (RUSTSBI_BASE + (RAM_MB * 1024L - 2048) * 1024)
+#else
 #define PHYSTOP                 0x80600000
+#endif
 
 // map the trampoline page to the highest address,
 // in both user and kernel space.

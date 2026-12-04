@@ -27,6 +27,11 @@ SECTIONS
     rodata_start = .;
     .rodata : {
         srodata = .;
+        . = ALIGN(4K);
+        bootbundle_start = .;
+        KEEP(*(.rodata.bootbundle))
+        . = ALIGN(4K);
+        bootbundle_end = .;
         *(.rodata .rodata.*)
         erodata = .;
     }

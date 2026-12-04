@@ -163,12 +163,9 @@ filewrite(struct file *f, uint64 addr, int n)
     ret = devsw[f->major].write(1, addr, n);
   } else if(f->type == FD_ENTRY){
     elock(f->ep);
-    if (ewrite(f->ep, 1, addr, f->off, n) == n) {
-      ret = n;
-      f->off += n;
-    } else {
-      ret = -1;
-    }
+    ret = ewrite(f->ep, 1, addr, f->off, n);
+    if (ret > 0)
+      f->off += ret;
     eunlock(f->ep);
   } else {
     panic("filewrite");
@@ -187,7 +184,7 @@ dirnext(struct file *f, uint64 addr)
   if(f->readable == 0 || !(f->ep->attribute & ATTR_DIRECTORY))
     return -1;
 
-  struct dirent de;
+  struct dirent de = {0};
   struct stat st;
   int count = 0;
   int ret;
@@ -196,8 +193,8 @@ dirnext(struct file *f, uint64 addr)
     f->off += count * 32;
   }
   eunlock(f->ep);
-  if (ret == -1)
-    return 0;
+  if (ret < 0)
+    return ret == -1 ? 0 : -1;
 
   f->off += count * 32;
   estat(&de, &st);

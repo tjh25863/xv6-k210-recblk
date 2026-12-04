@@ -29,4 +29,21 @@
 #define SYS_getcwd      25
 #define SYS_rename      26
 
+#define SYS_drv_spawn         27
+#define SYS_drv_wait_evt      28
+#define SYS_drv_recover       29
+#define SYS_drv_ready         30
+#define SYS_drv_recv          31
+#define SYS_drv_wait_irq      32
+#define SYS_drv_complete      33
+#define SYS_blk_stat          34
+#define SYS_blk_raw_io        35
+#define SYS_recfs_ipc         36
+#define SYS_blk_flush         37
+#define SYS_blk_resources     38
+#define SYS_blk_fault         39
+#define SYS_blk_seek          40
+
+#define SYS_blk_time          41
+
 #endif

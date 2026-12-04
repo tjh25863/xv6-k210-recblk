@@ -15,3 +15,8 @@ kernel/*.o
 kernel/include/*.back.h
 kernel/include/*.example.h
 target/*
+
+recfs.img
+artifacts/
+__pycache__/
+recovery-runs/

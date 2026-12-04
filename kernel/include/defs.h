@@ -16,7 +16,7 @@ struct superblock;
 void            binit(void);
 struct buf*     bread(uint, uint);
 void            brelse(struct buf*);
-void            bwrite(struct buf*);
+int             bwrite(struct buf*);
 void            bpin(struct buf*);
 void            bunpin(struct buf*);
 
@@ -41,11 +41,13 @@ int             exec(char*, char**);
 
 // fat32.c
 int             fat32_init(void);
+int             fat32_readonly(void);
+int             fat32_sync(void);
 struct dirent*  dirlookup(struct dirent *entry, char *filename, uint *poff);
 struct dirent*  ealloc(struct dirent *dp, char *name, int dir);
 struct dirent*  edup(struct dirent *entry);
-void            eupdate(struct dirent *entry);
-void            etrunc(struct dirent *entry);
+int             eupdate(struct dirent *entry);
+int             etrunc(struct dirent *entry);
 void            eput(struct dirent *entry);
 void            estat(struct dirent *ep, struct stat *st);
 void            elock(struct dirent *entry);

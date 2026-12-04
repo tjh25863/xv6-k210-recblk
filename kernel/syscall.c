@@ -1,3 +1,7 @@
+#ifdef RECBLK
+#include "include/blkdev.h"
+#include "include/recfsipc.h"
+#endif
 
 #include "include/types.h"
 #include "include/param.h"
@@ -117,6 +121,11 @@ extern uint64 sys_trace(void);
 extern uint64 sys_sysinfo(void);
 extern uint64 sys_rename(void);
 
+extern uint64 sys_blk_flush(void);
+extern uint64 sys_blk_resources(void);
+extern uint64 sys_blk_seek(void);
+extern uint64 sys_blk_time(void);
+
 static uint64 (*syscalls[])(void) = {
   [SYS_fork]        sys_fork,
   [SYS_exit]        sys_exit,
@@ -144,6 +153,43 @@ static uint64 (*syscalls[])(void) = {
   [SYS_trace]       sys_trace,
   [SYS_sysinfo]     sys_sysinfo,
   [SYS_rename]      sys_rename,
+#ifdef RECBLK
+  [SYS_drv_spawn] sys_drv_spawn,
+#endif
+#ifdef RECBLK
+  [SYS_drv_wait_evt] sys_drv_wait_evt,
+#endif
+#ifdef RECBLK
+  [SYS_drv_recover] sys_drv_recover,
+#endif
+#ifdef RECBLK
+  [SYS_drv_ready] sys_drv_ready,
+#endif
+#ifdef RECBLK
+  [SYS_drv_recv] sys_drv_recv,
+#endif
+#ifdef RECBLK
+  [SYS_drv_wait_irq] sys_drv_wait_irq,
+#endif
+#ifdef RECBLK
+  [SYS_drv_complete] sys_drv_complete,
+#endif
+#ifdef RECBLK
+  [SYS_blk_stat] sys_blk_stat,
+#endif
+#ifdef RECBLK
+  [SYS_blk_raw_io] sys_blk_raw_io,
+#endif
+#ifdef RECBLK
+  [SYS_recfs_ipc] sys_recfs_ipc,
+#endif
+  [SYS_blk_flush] sys_blk_flush,
+  [SYS_blk_resources] sys_blk_resources,
+#ifdef RECBLK
+  [SYS_blk_fault] sys_blk_fault,
+#endif
+  [SYS_blk_seek] sys_blk_seek,
+  [SYS_blk_time] sys_blk_time,
 };
 
 static char *sysnames[] = {
@@ -173,7 +219,70 @@ static char *sysnames[] = {
   [SYS_trace]       "trace",
   [SYS_sysinfo]     "sysinfo",
   [SYS_rename]      "rename",
+#ifdef RECBLK
+  [SYS_drv_spawn] "drv_spawn",
+#endif
+#ifdef RECBLK
+  [SYS_drv_wait_evt] "drv_wait_evt",
+#endif
+#ifdef RECBLK
+  [SYS_drv_recover] "drv_recover",
+#endif
+#ifdef RECBLK
+  [SYS_drv_ready] "drv_ready",
+#endif
+#ifdef RECBLK
+  [SYS_drv_recv] "drv_recv",
+#endif
+#ifdef RECBLK
+  [SYS_drv_wait_irq] "drv_wait_irq",
+#endif
+#ifdef RECBLK
+  [SYS_drv_complete] "drv_complete",
+#endif
+#ifdef RECBLK
+  [SYS_blk_stat] "blk_stat",
+#endif
+#ifdef RECBLK
+  [SYS_blk_raw_io] "blk_raw_io",
+#endif
+#ifdef RECBLK
+  [SYS_recfs_ipc] "recfs_ipc",
+#endif
+  [SYS_blk_flush] "blk_flush",
+  [SYS_blk_resources] "blk_resources",
+#ifdef RECBLK
+  [SYS_blk_fault] "blk_fault",
+#endif
+  [SYS_blk_seek] "blk_seek",
+  [SYS_blk_time] "blk_time",
 };
+
+#ifdef RECBLK
+static int
+boot_syscall_allowed(int num)
+{
+  switch (num) {
+  case SYS_exit:
+  case SYS_getpid:
+  case SYS_sleep:
+  case SYS_uptime:
+  case SYS_write:
+  case SYS_drv_spawn:
+  case SYS_drv_wait_evt:
+  case SYS_drv_recover:
+  case SYS_drv_ready:
+  case SYS_drv_recv:
+  case SYS_drv_wait_irq:
+  case SYS_drv_complete:
+  case SYS_blk_raw_io:
+  case SYS_recfs_ipc:
+    return 1;
+  default:
+    return 0;
+  }
+}
+#endif
 
 void
 syscall(void)
@@ -182,10 +291,16 @@ syscall(void)
   struct proc *p = myproc();
 
   num = p->trapframe->a7;
+#ifdef RECBLK
+  if ((p->caps & CAP_BOOT_BUNDLE) && !boot_syscall_allowed(num)) {
+    p->trapframe->a0 = -1;
+    return;
+  }
+#endif
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     p->trapframe->a0 = syscalls[num]();
         // trace
-    if ((p->tmask & (1 << num)) != 0) {
+    if (num < 32 && ((uint)p->tmask & (1U << num)) != 0) {
       printf("pid %d: %s -> %d\n", p->pid, sysnames[num], p->trapframe->a0);
     }
   } else {

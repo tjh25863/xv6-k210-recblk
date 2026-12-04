@@ -63,6 +63,9 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct dirent *cwd;          // Current directory
   char name[16];               // Process name (debugging)
+  uint caps;
+  int blk_dev;
+  uint32 blk_epoch;
   int tmask;                    // trace mask
 };
 
@@ -83,6 +86,9 @@ void            sched(void);
 void            setproc(struct proc*);
 void            sleep(void*, struct spinlock*);
 void            userinit(void);
+int             proc_boot_spawn(int kind, int arg, uint caps,
+                                int (*setup)(struct proc *, void *), void *ctx);
+int             proc_boot_reap(int pid);
 int             wait(uint64);
 void            wakeup(void*);
 void            yield(void);

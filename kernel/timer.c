@@ -9,6 +9,9 @@
 #include "include/timer.h"
 #include "include/printf.h"
 #include "include/proc.h"
+#ifdef RECBLK
+#include "include/blkdev.h"
+#endif
 
 struct spinlock tickslock;
 uint ticks;
@@ -32,9 +35,14 @@ set_next_timeout() {
 }
 
 void timer_tick() {
-    acquire(&tickslock);
-    ticks++;
-    wakeup(&ticks);
-    release(&tickslock);
+    if (cpuid() == 0) {
+        acquire(&tickslock);
+        ticks++;
+        wakeup(&ticks);
+        release(&tickslock);
+#ifdef RECBLK
+        blk_tick();
+#endif
+    }
     set_next_timeout();
 }

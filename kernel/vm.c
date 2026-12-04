@@ -14,6 +14,9 @@
  */
 pagetable_t kernel_pagetable;
 
+#ifdef RECBLK
+extern char bootbundle_start[], bootbundle_end[];
+#endif
 extern char etext[];  // kernel.ld sets this to end of kernel code.
 extern char trampoline[]; // trampoline.S
 /*
@@ -33,6 +36,9 @@ kvminit()
   #ifdef QEMU
   // virtio mmio disk interface
   kvmmap(VIRTIO0_V, VIRTIO0, PGSIZE, PTE_R | PTE_W);
+#ifdef RECBLK
+  kvmmap(VIRTIO1_V, VIRTIO1, PGSIZE, PTE_R | PTE_W);
+#endif
   #endif
   // CLINT
   kvmmap(CLINT_V, CLINT, 0x10000, PTE_R | PTE_W);
@@ -76,7 +82,16 @@ kvminit()
   // map kernel text executable and read-only.
   kvmmap(KERNBASE, KERNBASE, (uint64)etext - KERNBASE, PTE_R | PTE_X);
   // map kernel data and the physical RAM we'll make use of.
+#ifdef RECBLK
+  uint64 bundle = (uint64)bootbundle_start;
+  uint64 after_bundle = (uint64)bootbundle_end;
+  if (bundle > (uint64)etext)
+    kvmmap((uint64)etext, (uint64)etext, bundle - (uint64)etext, PTE_R | PTE_W);
+  kvmmap(bundle, bundle, after_bundle - bundle, PTE_R);
+  kvmmap(after_bundle, after_bundle, PHYSTOP - after_bundle, PTE_R | PTE_W);
+#else
   kvmmap((uint64)etext, (uint64)etext, PHYSTOP - (uint64)etext, PTE_R | PTE_W);
+#endif
   // map the trampoline for trap entry/exit to
   // the highest virtual address in the kernel.
   kvmmap(TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);

@@ -93,7 +93,8 @@ bget(uint dev, uint sectorno)
       return b;
     }
   }
-  panic("bget: no buffers");
+  release(&bcache.lock);
+  return 0;
 }
 
 // Return a locked buf with the contents of the indicated block.
@@ -102,8 +103,15 @@ bread(uint dev, uint sectorno) {
   struct buf *b;
 
   b = bget(dev, sectorno);
+  if (!b)
+    return 0;
   if (!b->valid) {
-    disk_read(b);
+    int result = disk_read(b);
+    if (result < 0) {
+      printf("FAT32_READ_ERROR sector=%d status=%d\n", sectorno, result);
+      brelse(b);
+      return 0;
+    }
     b->valid = 1;
   }
 
@@ -111,11 +119,14 @@ bread(uint dev, uint sectorno) {
 }
 
 // Write b's contents to disk.  Must be locked.
-void 
+int
 bwrite(struct buf *b) {
   if(!holdingsleep(&b->lock))
     panic("bwrite");
-  disk_write(b);
+  int result = disk_write(b);
+  if (result < 0)
+    b->valid = 0;
+  return result;
 }
 
 // Release a locked buffer.
@@ -158,3 +169,14 @@ bunpin(struct buf *b) {
 }
 
 
+
+uint
+bcache_busy(void)
+{
+  uint count = 0;
+  acquire(&bcache.lock);
+  for (struct buf *b = bcache.buf; b < bcache.buf + NBUF; ++b)
+    count += b->refcnt != 0;
+  release(&bcache.lock);
+  return count;
+}

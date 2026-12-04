@@ -1,5 +1,12 @@
-platform	:= k210
-#platform	:= qemu
+platform ?= qemu
+BLOCK_MODE ?= user
+RAM_MB ?= 16
+CPUS ?= 2
+LAB ?= 0
+RECFS_DEDUP ?= 1
+FS_IMAGE ?= fs.img
+RECFS_IMAGE ?= recfs.img
+.DEFAULT_GOAL := build
 # mode := debug
 mode := release
 K=kernel
@@ -50,11 +57,12 @@ OBJS += \
   $K/dmac.o \
   $K/sysctl.o \
 
+else ifeq ($(BLOCK_MODE),user)
+OBJS += $K/blkdev.o $K/recfsipc.o $K/tlb.o $K/bootbundle.o
+else ifeq ($(BLOCK_MODE),modern)
+OBJS += $K/virtio_modern.o
 else
-OBJS += \
-  $K/virtio_disk.o \
-  #$K/uart.o \
-
+OBJS += $K/virtio_disk.o
 endif
 
 QEMU = qemu-system-riscv64
@@ -76,7 +84,7 @@ OBJDUMP = $(TOOLPREFIX)objdump
 CFLAGS = -Wall -Werror -O -fno-omit-frame-pointer -ggdb -g
 CFLAGS += -MD
 CFLAGS += -mcmodel=medany
-CFLAGS += -ffreestanding -fno-common -nostdlib -mno-relax
+CFLAGS += -ffreestanding -fno-common -nostdlib -mno-relax -fno-pie -msmall-data-limit=0
 CFLAGS += -I.
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 
@@ -85,7 +93,26 @@ CFLAGS += -DDEBUG
 endif 
 
 ifeq ($(platform), qemu)
-CFLAGS += -D QEMU
+CFLAGS += -DQEMU -DRAM_MB=$(RAM_MB) -DQEMU_CPUS=$(CPUS)
+ifeq ($(BLOCK_MODE),user)
+CFLAGS += -DRECBLK
+ifeq ($(RECFS_DEDUP),0)
+CFLAGS += -DRECBLK_RECFS_NO_DEDUP
+endif
+ifeq ($(LAB),1)
+CFLAGS += -DREC_BLK_FAULTS
+endif
+else ifeq ($(BLOCK_MODE),modern)
+CFLAGS += -DRECBLK_MODERN
+else ifneq ($(BLOCK_MODE),legacy)
+$(error BLOCK_MODE must be user, modern, or legacy)
+endif
+ifneq ($(filter $(RAM_MB),8 16 32),$(RAM_MB))
+$(error RAM_MB must be 8, 16, or 32)
+endif
+ifneq ($(filter $(CPUS),1 2),$(CPUS))
+$(error CPUS must be 1 or 2)
+endif
 endif
 
 LDFLAGS = -z max-page-size=4096
@@ -100,12 +127,28 @@ endif
 
 # Compile Kernel
 $T/kernel: $(OBJS) $(linker) $U/initcode
-	@if [ ! -d "./target" ]; then mkdir target; fi
+	@mkdir -p $T
 	@$(LD) $(LDFLAGS) -T $(linker) -o $T/kernel $(OBJS)
 	@$(OBJDUMP) -S $T/kernel > $T/kernel.asm
 	@$(OBJDUMP) -t $T/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $T/kernel.sym
   
 build: $T/kernel userprogs
+
+.PHONY: build fs userprogs clean FORCE
+$T/.build-config: FORCE
+	@mkdir -p $T
+	@printf '%s\n' '$(platform) $(BLOCK_MODE) $(RAM_MB) $(CPUS) $(LAB) $(RECFS_DEDUP) $(mode) $(TOOLPREFIX)' > $@.tmp
+	@cmp -s $@.tmp $@ || cp $@.tmp $@
+	@rm -f $@.tmp
+
+$K/%.o: $K/%.c $T/.build-config
+	$(CC) $(CFLAGS) -c -o $@ $<
+$K/%.o: $K/%.S $T/.build-config
+	$(CC) $(CFLAGS) -c -o $@ $<
+$U/%.o: $U/%.c $T/.build-config
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$K/bootbundle.o: $U/_drvinit $U/_virtblkd $U/_recfsd
 
 # Compile RustSBI
 RUSTSBI:
@@ -129,7 +172,7 @@ ifndef CPUS
 CPUS := 2
 endif
 
-QEMUOPTS = -machine virt -kernel $T/kernel -m 8M -nographic
+QEMUOPTS = -machine virt -cpu rv64,pmp=false -kernel $T/kernel -m $(RAM_MB)M -nographic
 
 # use multi-core 
 QEMUOPTS += -smp $(CPUS)
@@ -137,8 +180,15 @@ QEMUOPTS += -smp $(CPUS)
 QEMUOPTS += -bios $(RUSTSBI)
 
 # import virtual disk image
-QEMUOPTS += -drive file=fs.img,if=none,format=raw,id=x0 
+QEMUOPTS += -drive file=$(FS_IMAGE),if=none,format=raw,cache=none,id=x0
 QEMUOPTS += -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+ifeq ($(BLOCK_MODE),user)
+QEMUOPTS += -drive file=$(RECFS_IMAGE),if=none,format=raw,cache=none,id=x1
+QEMUOPTS += -device virtio-blk-device,drive=x1,bus=virtio-mmio-bus.1
+endif
+ifneq ($(BLOCK_MODE),legacy)
+QEMUOPTS += -global virtio-mmio.force-legacy=false
+endif
 
 run: build
 ifeq ($(platform), k210)
@@ -152,7 +202,7 @@ else
 	@$(QEMU) $(QEMUOPTS)
 endif
 
-$U/initcode: $U/initcode.S
+$U/initcode: $U/initcode.S $T/.build-config
 	$(CC) $(CFLAGS) -march=rv64g -nostdinc -I. -Ikernel -c $U/initcode.S -o $U/initcode.o
 	$(LD) $(LDFLAGS) -N -e start -Ttext 0 -o $U/initcode.out $U/initcode.o
 	$(OBJCOPY) -S -O binary $U/initcode.out $U/initcode
@@ -171,7 +221,7 @@ _%: %.o $(ULIB)
 $U/usys.S : $U/usys.pl
 	@perl $U/usys.pl > $U/usys.S
 
-$U/usys.o : $U/usys.S
+$U/usys.o : $U/usys.S $T/.build-config
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 $U/_forktest: $U/forktest.o $(ULIB)
@@ -180,11 +230,14 @@ $U/_forktest: $U/forktest.o $(ULIB)
 	$(LD) $(LDFLAGS) -N -e main -Ttext 0 -o $U/_forktest $U/forktest.o $U/ulib.o $U/usys.o
 	$(OBJDUMP) -S $U/_forktest > $U/forktest.asm
 
+# The shell recursively evaluates its command tree and exits in all leaf cases.
+$U/sh.o: private CFLAGS += -Wno-infinite-recursion
+
 # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
 # that disk image changes after first build are persistent until clean.  More
 # details:
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
-.PRECIOUS: %.o
+.PRECIOUS: $K/%.o $U/%.o
 
 UPROGS=\
 	$U/_init\
@@ -211,6 +264,13 @@ UPROGS=\
 	# $U/_grind\
 	# $U/_zombie\
 
+ifeq ($(platform),qemu)
+UPROGS += $U/_blkverify
+ifeq ($(BLOCK_MODE),user)
+UPROGS += $U/_drvtop $U/_recfsctl
+endif
+endif
+
 userprogs: $(UPROGS)
 
 dst=/mnt
@@ -219,17 +279,16 @@ dst=/mnt
 # @sudo cp $U/_sh $(dst)/sh
 # Make fs image
 fs: $(UPROGS)
-	@if [ ! -f "fs.img" ]; then \
-		echo "making fs image..."; \
-		dd if=/dev/zero of=fs.img bs=512k count=512; \
-		mkfs.vfat -F 32 fs.img; fi
-	@sudo mount fs.img $(dst)
-	@if [ ! -d "$(dst)/bin" ]; then sudo mkdir $(dst)/bin; fi
-	@sudo cp README $(dst)/README
-	@for file in $$( ls $U/_* ); do \
-		sudo cp $$file $(dst)/$${file#$U/_};\
-		sudo cp $$file $(dst)/bin/$${file#$U/_}; done
-	@sudo umount $(dst)
+	@if [ ! -f "$(FS_IMAGE)" ]; then \
+		truncate -s 64M "$(FS_IMAGE)" && mkfs.fat -F 32 -s 1 "$(FS_IMAGE)"; fi
+	@mdir -i "$(FS_IMAGE)" ::/bin >/dev/null 2>&1 || mmd -i "$(FS_IMAGE)" ::/bin
+	@mcopy -oi "$(FS_IMAGE)" README ::/README
+	@set -e; for file in $(UPROGS); do \
+		mcopy -oi "$(FS_IMAGE)" "$$file" ::/$${file#$U/_}; \
+		mcopy -oi "$(FS_IMAGE)" "$$file" ::/bin/$${file#$U/_}; done
+ifeq ($(platform):$(BLOCK_MODE),qemu:user)
+	@test -f "$(RECFS_IMAGE)" || python3 tools/recovery/imagecheck.py --init "$(RECFS_IMAGE)"
+endif
 
 # Write mounted sdcard
 sdcard: userprogs
@@ -249,3 +308,5 @@ clean:
 	.gdbinit \
 	$U/usys.S \
 	$(UPROGS)
+
+-include $(wildcard $K/*.d $U/*.d)
