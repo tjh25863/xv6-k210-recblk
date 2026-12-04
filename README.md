@@ -4,11 +4,14 @@
 
 ## 启动和验收
 
-在 Linux 或 WSL2 中运行。已使用 Ubuntu 24.04、RISC-V GCC 13 和 QEMU 8.2.2 验证。
+在 Linux 或 WSL2 中运行。已使用 Ubuntu 24.04、RISC-V GCC 13 和 QEMU 8.2.2 验证。详细步骤与常见问题排查见 [开发环境搭建与工程构建指南](docs/03-开发环境搭建与工程构建指南.md)。
 
 ```bash
-sudo apt-get install make gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
-  qemu-system-misc dosfstools mtools python3 perl
+# 一键安装依赖并执行环境体检（Ubuntu / Debian / WSL2）
+bash scripts/setup-env.sh
+bash scripts/check-env.sh --with-tests
+
+# 构建含故障注入的实验版镜像并运行全量双核验收
 make -j build fs LAB=1 CPUS=2 RAM_MB=16
 python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --cold-boot
 ```
@@ -23,15 +26,17 @@ python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --cold-boot
 
 | 分支或文件 | 用途 |
 | --- | --- |
-| `main` | 参考答案工程 |
-| `student-exp1` · `student-exp2` · `student-exp3` | 各实验的独立可构建题目版 |
-| `baseline` · `v0.0-baseline` | 培训包导入及可核对的上游原始提交 |
-| [设计与评测报告](docs/00-设计总报告与评测白皮书.md) | 启动、权限、恢复、回执与验证边界 |
-| [参照版本与增量](docs/01-参照版本与增量贡献说明.md) | 代码来源、授权及增量贡献 |
+| `main` | 参考答案工程（43 个核心/增量源码文件均含完整中文注释） |
+| `student-exp1` · `student-exp2` · `student-exp3` | 三套独立可构建题目版（各含 `STUDENT.md` 与精准 TODO 骨架） |
+| `baseline` · `v0.0-baseline` | 赛事参照基线及可核对的上游原始提交 |
+| [一键环境脚本](scripts/setup-env.sh) · [环境体检脚本](scripts/check-env.sh) · [构建指南](docs/03-开发环境搭建与工程构建指南.md) | 辅助建立与校验编译/验证环境、构建参数矩阵与调试排错 |
+| [设计与评测报告](docs/00-设计总报告与评测白皮书.md) | 系统架构、权限隔离、八态恢复机、持久回执、实测数据及创新点对比 |
+| [参照版本与增量](docs/01-参照版本与增量贡献说明.md) | 代码来源、授权及逐目录增量统计 |
 | [AI 工具使用说明](docs/02-AI辅助工具使用说明与交互记录.md) | AI 参与范围、关键交互和人工复核项 |
-| [实验一](docs/manual/Exp1-用户态VirtIO块驱动与中断转发.md) · [实验二](docs/manual/Exp2-驱动崩溃隔离、设备复位与在途重放.md) · [实验三](docs/manual/Exp3-基于持久回执的精确一次存储服务.md) | 三套四步法实验指导书 |
-| [评测证据](docs/evidence/README.md) | F00–F09 串口、宿主事件和三组对照 CSV/SVG |
-| [答辩 PPTX](docs/defense/RecBlk-答辩展示.pptx) · [演示脚本](docs/defense/五分钟演示脚本.md) · [实测事件回放](docs/defense/RecBlk-实测事件回放.mp4) | 五分钟演示及备份回放 |
+| [系统接口与数据格式手册](docs/04-系统接口与数据格式参考手册.md) | 15 个新增系统调用 ABI、VirtIO 寄存器、RecFS 512B 盘面格式与事件字典 |
+| [教学总览与大纲](docs/manual/00-实验课程总览与教学大纲.md) · [实验一](docs/manual/Exp1-用户态VirtIO块驱动与中断转发.md) · [实验二](docs/manual/Exp2-驱动崩溃隔离、设备复位与在途重放.md) · [实验三](docs/manual/Exp3-基于持久回执的精确一次存储服务.md) | 课程知识图谱、学时规划与三套四步法实验指导书 |
+| [评测证据](docs/evidence/README.md) · [题目版试做反馈](docs/trial-feedback.md) | F00–F09 串口、宿主事件、三组对照 CSV/SVG 与题目版试做复原记录 |
+| [答辩 PPTX](docs/defense/RecBlk-答辩展示.pptx) · [演示脚本](docs/defense/五分钟演示脚本.md) · [追问 50 题](docs/defense/答辩追问50题.md) · [实测事件回放](docs/defense/RecBlk-实测事件回放.mp4) | 五分钟演示、追问备答及实测回放 |
 
 原项目说明保存在 [上游 README](README_cn.md)，代码沿用 [仓库许可](LICENSE) 及各文件原授权声明。
 
