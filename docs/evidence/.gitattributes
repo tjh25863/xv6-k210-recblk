@@ -1,0 +1,2 @@
+# Keep byte-for-byte console captures, including banner spacing.
+**/serial-*.log -text whitespace=-blank-at-eol

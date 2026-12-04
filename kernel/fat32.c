@@ -938,7 +938,7 @@ int enext(struct dirent *dp, struct dirent *ep, uint off, int *count)
             if (index != remaining--)
                 return -2;
             // A 260-byte FAT long name is read into the maximum-length cache slot.
-            char part[CHAR_LONG_NAME];
+            char part[CHAR_LONG_NAME] = {0};
             read_entry_name(part, &de);
             int base = (index - 1) * CHAR_LONG_NAME;
             int length = FAT32_MAX_FILENAME - base;

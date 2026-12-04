@@ -71,6 +71,7 @@ main(unsigned long hartid, unsigned long dtb_pa)
 #endif
     printf("hart 0 init done\n");
     
+    // The bundled RustSBI parks the secondary hart until a startup IPI.
     for(int i = 1; i < NCPU; i++) {
       unsigned long mask = 1 << i;
       sbi_send_ipi(&mask);

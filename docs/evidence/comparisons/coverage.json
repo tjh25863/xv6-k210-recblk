@@ -1,0 +1,27 @@
+{
+  "Ctrl-1": {
+    "rows": 4,
+    "variants": [
+      "kernel",
+      "user"
+    ],
+    "matched_control": true
+  },
+  "Ctrl-2": {
+    "rows": 3,
+    "variants": [
+      "discard",
+      "manual",
+      "replay"
+    ],
+    "matched_control": true
+  },
+  "Ctrl-3": {
+    "rows": 2,
+    "variants": [
+      "disabled",
+      "persistent"
+    ],
+    "matched_control": true
+  }
+}

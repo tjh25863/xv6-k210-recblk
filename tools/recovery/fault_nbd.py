@@ -19,6 +19,7 @@ from pathlib import Path
 import signal
 import stat
 import struct
+import sys
 import time
 
 
@@ -338,6 +339,7 @@ class NbdServer:
                 error = errno.EIO
             else:
                 # Finish filesystem I/O before closing its file descriptor on cancellation.
+                started = time.monotonic_ns() if command == FLUSH else None
                 operation = asyncio.create_task(asyncio.to_thread(
                     self.perform_io, command, flags, offset, length, payload))
                 try:
@@ -347,6 +349,10 @@ class NbdServer:
                     raise
                 except OSError:
                     error = errno.EIO
+                if started is not None:
+                    self.gate.emit("HOST_NBD_FLUSH", dev_id=self.gate.dev_id,
+                                   cookie=f"{cookie:016x}", status=error,
+                                   elapsed_ns=time.monotonic_ns() - started)
             writer.write(REPLY.pack(NBD_REPLY_MAGIC, error, cookie) + data)
             await writer.drain()
 
@@ -355,7 +361,6 @@ async def serve(args):
     stop = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(signum, stop.set)
-    import sys
     emit = EventLog(sys.stdout, args.run_id)
     gate = FaultGate(args.dev_id, emit, args.max_hold_seconds)
     async with NbdServer(args.image, args.socket, gate, args.control):
@@ -372,6 +377,8 @@ def main():
     parser.add_argument("--run-id", default="manual")
     parser.add_argument("--max-hold-seconds", type=float, default=20)
     args = parser.parse_args()
+    if sys.platform == "win32":
+        parser.error("run with Linux Python, for example inside WSL")
     if not 0 < args.max_hold_seconds <= 300:
         parser.error("--max-hold-seconds must be in (0, 300]")
     asyncio.run(serve(args))

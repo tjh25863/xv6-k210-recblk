@@ -9,6 +9,7 @@
 static unsigned long online_harts;
 static uint64 requested[NCPU];
 static uint64 acknowledged[NCPU];
+static uint64 acknowledged_by_ipi[NCPU];
 static uint64 sequence;
 static uint sending;
 
@@ -33,15 +34,33 @@ blk_tlb_online(void)
   pop_off();
 }
 
+static void
+acknowledge(int by_ipi)
+{
+  int hart = cpuid();
+  uint64 generation = __atomic_load_n(&requested[hart], __ATOMIC_ACQUIRE);
+  if (generation == __atomic_load_n(&acknowledged[hart], __ATOMIC_RELAXED))
+    return;
+  sfence_vma();
+  if (by_ipi)
+    __atomic_store_n(&acknowledged_by_ipi[hart], generation, __ATOMIC_RELAXED);
+  __atomic_store_n(&acknowledged[hart], generation, __ATOMIC_RELEASE);
+}
+
 void
 blk_tlb_interrupt(void)
 {
   // Clear SSIP first so that an IPI issued during this handler stays pending.
   asm volatile("csrc sip, %0" : : "r"(2UL) : "memory");
-  int hart = cpuid();
-  uint64 generation = __atomic_load_n(&requested[hart], __ATOMIC_ACQUIRE);
-  sfence_vma();
-  __atomic_store_n(&acknowledged[hart], generation, __ATOMIC_RELEASE);
+  acknowledge(1);
+}
+
+void
+blk_tlb_timer(void)
+{
+  // The supplied RustSBI disables machine software interrupts after the
+  // first delivery. The timer trap can acknowledge the same fenced generation.
+  acknowledge(0);
 }
 
 int
@@ -52,6 +71,8 @@ blk_tlb_shootdown(void)
   while (__atomic_exchange_n(&sending, 1, __ATOMIC_ACQUIRE)) {
     if (r_sip() & 2)
       blk_tlb_interrupt();
+    else
+      acknowledge(0);
     if (r_time() >= deadline) {
       pop_off();
       return -1;
@@ -67,21 +88,30 @@ blk_tlb_shootdown(void)
 
   sfence_vma();
   unsigned long pending = peers;
-  int error = peers && send_ipi(peers) != 0;
-  while (!error && pending) {
+  int sent = peers ? send_ipi(peers) == 0 : 0;
+  int error = 0;
+  while (pending) {
     if (r_sip() & 2)
       blk_tlb_interrupt();
     for (int h = 0; h < NCPU; ++h)
       if ((pending & (1UL << h)) &&
           __atomic_load_n(&acknowledged[h], __ATOMIC_ACQUIRE) == generation)
         pending &= ~(1UL << h);
-    if (pending && r_time() >= deadline)
+    if (pending && r_time() >= deadline) {
       error = 1;
+      break;
+    }
   }
 
+  unsigned long ipi_peers = 0;
+  for (int h = 0; h < NCPU; ++h)
+    if ((peers & (1UL << h)) &&
+        __atomic_load_n(&acknowledged_by_ipi[h], __ATOMIC_RELAXED) == generation)
+      ipi_peers |= 1UL << h;
   __atomic_store_n(&sending, 0, __ATOMIC_RELEASE);
   pop_off();
   if (!error)
-    printf("GUEST_TLB_ACK hart=%d mask=%d\n", self, (int)(peers | (1UL << self)));
+    printf("GUEST_TLB_ACK hart=%d mask=%d ipi=%d timer=%d sent=%d\n", self,
+           (int)(peers | (1UL << self)), (int)ipi_peers, (int)(peers & ~ipi_peers), sent);
   return error ? -1 : 0;
 }

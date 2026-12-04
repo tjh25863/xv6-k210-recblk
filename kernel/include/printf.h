@@ -2,6 +2,8 @@
 #define __PRINTF_H
 
 void printfinit(void);
+void console_output_lock(void);
+void console_output_unlock(void);
 
 void printf(char *fmt, ...);
 

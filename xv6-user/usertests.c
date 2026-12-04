@@ -2208,15 +2208,15 @@ sbrkarg(char *s)
 void
 validatetest(char *s)
 {
-  int hi;
-  uint64 p;
-
-  hi = 1100*1024;
-  for(p = 0; p <= (uint)hi; p += PGSIZE){
-    // try to crash the kernel by passing in a bad string pointer
-    if(open((char*)p, O_RDONLY) != -1){
-      printf("%s: link should not succeed\n", s);
-      printf("bad string:[%s]\n", (char*)p);
+  // Page-aligned addresses inside the ELF may contain valid paths. Choose
+  // addresses outside the process's logical bounds regardless of link layout.
+  uint64 end = (uint64)sbrk(0);
+  uint64 addresses[] = {end, PGROUNDUP(end) + PGSIZE, MAXVA, ~(uint64)0};
+  for (int i = 0; i < NELEM(addresses); ++i) {
+    int fd = open((char *)addresses[i], O_RDONLY);
+    if (fd != -1) {
+      close(fd);
+      printf("%s: open accepted an out-of-bounds pathname\n", s);
       exit(1);
     }
   }

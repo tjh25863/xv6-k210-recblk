@@ -6,28 +6,38 @@
 
 static char digits[] = "0123456789ABCDEF";
 
+struct print_buffer {
+  int fd;
+  int length;
+  char bytes[256];
+};
+
 static void
-putc(int fd, char c)
+flush(struct print_buffer *out)
 {
-  write(fd, &c, 1);
+  for (int i = 0; i < out->length;) {
+    int n = write(out->fd, out->bytes + i, out->length - i);
+    if (n <= 0)
+      break;
+    i += n;
+  }
+  out->length = 0;
 }
 
 static void
-printint(int fd, int xx, int base, int sgn)
+putc(struct print_buffer *out, char c)
 {
-  char buf[16];
-  int i, neg;
-  uint x;
+  out->bytes[out->length++] = c;
+  if (out->length == sizeof(out->bytes))
+    flush(out);
+}
 
-  neg = 0;
-  if(sgn && xx < 0){
-    neg = 1;
-    x = -xx;
-  } else {
-    x = xx;
-  }
+static void
+printint(struct print_buffer *out, uint64 x, int base, int neg)
+{
+  char buf[24];
+  int i = 0;
 
-  i = 0;
   do{
     buf[i++] = digits[x % base];
   }while((x /= base) != 0);
@@ -35,16 +45,16 @@ printint(int fd, int xx, int base, int sgn)
     buf[i++] = '-';
 
   while(--i >= 0)
-    putc(fd, buf[i]);
+    putc(out, buf[i]);
 }
 
 static void
-printptr(int fd, uint64 x) {
+printptr(struct print_buffer *out, uint64 x) {
   int i;
-  putc(fd, '0');
-  putc(fd, 'x');
+  putc(out, '0');
+  putc(out, 'x');
   for (i = 0; i < (sizeof(uint64) * 2); i++, x <<= 4)
-    putc(fd, digits[x >> (sizeof(uint64) * 8 - 4)]);
+    putc(out, digits[x >> (sizeof(uint64) * 8 - 4)]);
 }
 
 // Print to the given fd. Only understands %d, %x, %p, %s.
@@ -53,6 +63,7 @@ vprintf(int fd, const char *fmt, va_list ap)
 {
   char *s;
   int c, i, state;
+  struct print_buffer out = {.fd = fd};
 
   state = 0;
   for(i = 0; fmt[i]; i++){
@@ -61,37 +72,39 @@ vprintf(int fd, const char *fmt, va_list ap)
       if(c == '%'){
         state = '%';
       } else {
-        putc(fd, c);
+        putc(&out, c);
       }
     } else if(state == '%'){
       if(c == 'd'){
-        printint(fd, va_arg(ap, int), 10, 1);
+        int n = va_arg(ap, int);
+        printint(&out, n < 0 ? 0U - (uint)n : (uint)n, 10, n < 0);
       } else if(c == 'l') {
-        printint(fd, va_arg(ap, uint64), 10, 0);
+        printint(&out, va_arg(ap, uint64), 10, 0);
       } else if(c == 'x') {
-        printint(fd, va_arg(ap, int), 16, 0);
+        printint(&out, (uint)va_arg(ap, int), 16, 0);
       } else if(c == 'p') {
-        printptr(fd, va_arg(ap, uint64));
+        printptr(&out, va_arg(ap, uint64));
       } else if(c == 's'){
         s = va_arg(ap, char*);
         if(s == 0)
           s = "(null)";
         while(*s != 0){
-          putc(fd, *s);
+          putc(&out, *s);
           s++;
         }
       } else if(c == 'c'){
-        putc(fd, va_arg(ap, uint));
+        putc(&out, va_arg(ap, int));
       } else if(c == '%'){
-        putc(fd, c);
+        putc(&out, c);
       } else {
         // Unknown % sequence.  Print it to draw attention.
-        putc(fd, '%');
-        putc(fd, c);
+        putc(&out, '%');
+        putc(&out, c);
       }
       state = 0;
     }
   }
+  flush(&out);
 }
 
 void
@@ -101,6 +114,7 @@ fprintf(int fd, const char *fmt, ...)
 
   va_start(ap, fmt);
   vprintf(fd, fmt, ap);
+  va_end(ap);
 }
 
 void
@@ -110,4 +124,5 @@ printf(const char *fmt, ...)
 
   va_start(ap, fmt);
   vprintf(1, fmt, ap);
+  va_end(ap);
 }

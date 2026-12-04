@@ -1,0 +1,3 @@
+group,variant,run_id,controls,committed_records,duplicate_key_count,recovered_original_receipt,cold_retry_ms,commit_backend_flush_ms
+Ctrl-3,persistent,9faf3dfc93c9,"[1, 16, 42, ""QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)"", ""none"", ""VirtIO-MMIO v2"", ""41cdae4b76f15f2bfef74ec45369bc7b7619ca6cfe8d2e99e9f9a6a03aeca05e"", ""7570c7823467ac39c060f8cf5fe103d1df8f0c155e1d402e0fa0526fe322f1a5""]",1,0,1,30.392,7.164
+Ctrl-3,disabled,f924dfc8ab40,"[1, 16, 42, ""QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)"", ""none"", ""VirtIO-MMIO v2"", ""41cdae4b76f15f2bfef74ec45369bc7b7619ca6cfe8d2e99e9f9a6a03aeca05e"", ""7570c7823467ac39c060f8cf5fe103d1df8f0c155e1d402e0fa0526fe322f1a5""]",2,1,0,42.675,4.849

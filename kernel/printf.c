@@ -21,11 +21,25 @@ static struct {
   int locking;
 } pr;
 
+void
+console_output_lock(void)
+{
+  if (pr.locking)
+    acquire(&pr.lock);
+}
+
+void
+console_output_unlock(void)
+{
+  if (pr.locking)
+    release(&pr.lock);
+}
+
 void printstring(const char* s) {
-    while (*s)
-    {
-        consputc(*s++);
-    }
+  console_output_lock();
+  while (*s)
+    consputc(*s++);
+  console_output_unlock();
 }
 
 static void
@@ -69,16 +83,12 @@ printf(char *fmt, ...)
 {
   va_list ap;
   int i, c;
-  int locking;
   char *s;
 
-  locking = pr.locking;
-  if(locking)
-    acquire(&pr.lock);
-  
   if (fmt == 0)
     panic("null fmt");
 
+  console_output_lock();
   va_start(ap, fmt);
   for(i = 0; (c = fmt[i] & 0xff) != 0; i++){
     if(c != '%'){
@@ -114,8 +124,8 @@ printf(char *fmt, ...)
       break;
     }
   }
-  if(locking)
-    release(&pr.lock);
+  va_end(ap);
+  console_output_unlock();
 }
 
 void
@@ -173,4 +183,3 @@ void print_logo() {
     printf("`--'   '--'    `-'     `----'            `--' '--' `------'  `--'   `---''\n");
 }
 #endif
-  

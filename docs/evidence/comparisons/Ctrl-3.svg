@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 218" role="img">
+<title>Committed effects after a lost reply</title>
+<rect width="920" height="218" fill="#f7fafc"/>
+<g font-family="sans-serif" fill="#143047">
+<text x="32" y="43" font-size="26" font-weight="bold">Committed effects after a lost reply</text>
+<text x="32" y="72" font-size="15">Matched configurations</text>
+<text x="32" y="119" font-size="14">persistent · group 1</text>
+<rect x="246" y="104" width="219.00" height="21" fill="#127d75"/>
+<text x="477.00" y="119" font-size="14">1 records</text>
+<text x="32" y="154" font-size="14">disabled · group 1</text>
+<rect x="246" y="139" width="438.00" height="21" fill="#127d75"/>
+<text x="696.00" y="154" font-size="14">2 records</text>
+</g></svg>

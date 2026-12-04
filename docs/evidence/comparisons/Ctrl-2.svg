@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 220" role="img">
+<title>Recovery window after freeze</title>
+<rect width="920" height="220" fill="#f7fafc"/>
+<g font-family="sans-serif" fill="#143047">
+<text x="32" y="43" font-size="26" font-weight="bold">Recovery window after freeze</text>
+<text x="32" y="72" font-size="15">Matched configurations</text>
+<text x="32" y="119" font-size="14">replay · group 1</text>
+<rect x="246" y="104" width="393.69" height="21" fill="#127d75"/>
+<text x="651.69" y="119" font-size="14">21.6 milliseconds</text>
+<text x="32" y="154" font-size="14">discard · group 1</text>
+<rect x="246" y="139" width="393.82" height="21" fill="#127d75"/>
+<text x="651.82" y="154" font-size="14">21.6 milliseconds</text>
+<text x="32" y="189" font-size="14">manual · group 1</text>
+<rect x="246" y="174" width="438.00" height="21" fill="#127d75"/>
+<text x="696.00" y="189" font-size="14">24 milliseconds</text>
+</g></svg>

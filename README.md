@@ -1,3 +1,40 @@
+# xv6-k210-RecBlk
+
+2026 华东区域赛操作系统原理方向（2）实验工程。基于华科 `xv6-k210`，实现可恢复的用户态 VirtIO 块驱动、有序请求重放，以及跨服务重启和客体冷启动的 RecFS 持久回执。本文档采用 CC BY-SA 4.0。
+
+## 启动和验收
+
+在 Linux 或 WSL2 中运行。已使用 Ubuntu 24.04、RISC-V GCC 13 和 QEMU 8.2.2 验证。
+
+```bash
+sudo apt-get install make gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu \
+  qemu-system-misc dosfstools mtools python3 perl
+make -j build fs LAB=1 CPUS=2 RAM_MB=16
+python3 tools/recovery/run.py --all --cpus 2 --repeat 30 --skip-usertests
+```
+
+验收使用每轮独立磁盘副本，记录 QEMU 串口、NBD 事件、内核与镜像哈希，并在 `recovery-runs/` 写入 `run.json`。`--skip-usertests` 使 F00 只运行本工程的 FAT32 定向验收。单独检查继承的用户测试套件时，执行 `python3 tools/recovery/run.py --case F00 --cpus 2 --timeout 180`。
+
+手工演示使用 `make run LAB=1 CPUS=2 RAM_MB=16`。Shell 命令 `drvtop` 查看快照，`drvtop watch` 刷新状态，`blkverify seed` 创建验证文件，`blkverify write 42` 覆写并刷盘。真实在途故障由 `run.py --case F02` 的宿主 NBD 门控触发。`LAB=0` 是默认的常规构建，故障注入和教学对照在 `LAB=1` 使用。
+
+## 提交结构
+
+| 分支或文件 | 用途 |
+| --- | --- |
+| `main` | 参考答案工程 |
+| `student-exp1` · `student-exp2` · `student-exp3` | 各实验的独立可构建题目版 |
+| `baseline` · `v0.0-baseline` | 培训包导入及可核对的上游原始提交 |
+| [设计与评测报告](docs/00-设计总报告与评测白皮书.md) | 启动、权限、恢复、回执与验证边界 |
+| [参照版本与增量](docs/01-参照版本与增量贡献说明.md) | 代码来源、授权及增量贡献 |
+| [AI 工具使用说明](docs/02-AI辅助工具使用说明与交互记录.md) | AI 参与范围、关键交互和人工复核项 |
+| [实验一](docs/manual/Exp1-用户态VirtIO块驱动与中断转发.md) · [实验二](docs/manual/Exp2-驱动崩溃隔离、设备复位与在途重放.md) · [实验三](docs/manual/Exp3-基于持久回执的精确一次存储服务.md) | 三套四步法实验指导书 |
+| [评测证据](docs/evidence/README.md) | F00–F09 串口、宿主事件和三组对照 CSV/SVG |
+
+原项目说明保存在 [上游 README](README_cn.md)，代码沿用 [仓库许可](LICENSE) 及各文件原授权声明。
+
+<details>
+<summary>原版英文 README</summary>
+
 # XV6-RISCV On K210
 Run xv6-riscv on k210 board  
 [English](./README.md) | [中文](./README_cn.md)   
@@ -120,3 +157,4 @@ In addition, `shell` supports some shortcut keys as below:
 ## TODO
 Fix the bugs of U-mode exception on k210.
 
+</details>

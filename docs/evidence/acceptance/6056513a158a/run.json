@@ -1,0 +1,51 @@
+{
+  "run_id": "6056513a158a",
+  "seed": 42,
+  "cpus": 2,
+  "ram_mb": 16,
+  "commit": "b66a79cda9ad1cd7bf55f8112cae445047040bac",
+  "dirty": true,
+  "kernel_sha256": "60afc6c7cf79e3dd6a3d5afb3d6577691da3e52d03354b713b077ebe7e58d3a1",
+  "bios_sha256": "c96ba9462497b6ed3e4dff091023eeb45512e0e266322d2552386a26ea9e1f95",
+  "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)",
+  "cache": "none",
+  "transport": "VirtIO-MMIO v2",
+  "backend": "raw via NBD",
+  "repeat": 30,
+  "usertests_included": false,
+  "receipts": "persistent",
+  "variant": "user",
+  "strategy": "replay",
+  "cases": {
+    "F00": {
+      "status": "PASS"
+    },
+    "F01": {
+      "status": "PASS"
+    },
+    "F02": {
+      "status": "PASS"
+    },
+    "F03": {
+      "status": "PASS"
+    },
+    "F04": {
+      "status": "PASS"
+    },
+    "F05": {
+      "status": "PASS"
+    },
+    "F06": {
+      "status": "PASS"
+    },
+    "F07": {
+      "status": "PASS"
+    },
+    "F08": {
+      "status": "PASS"
+    },
+    "F09": {
+      "status": "PASS"
+    }
+  }
+}

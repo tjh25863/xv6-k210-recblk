@@ -25,11 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CASES = tuple(f"F{i:02d}" for i in range(10))
 PROMPT = re.compile(r"-> [^\n]* \$ ")
 EVT = re.compile(r"\[EVT\]\s*(\{.*?\})")
-RECEIPT = r"off=(\d+) len=(\d+) txn=(\d+) crc=([0-9a-fA-F]+)"
+RECEIPT = r"off=(\d+) len=(\d+) txn=(\d+) crc=([0-9a-fA-F]{8})\n"
 ACK = re.compile(r"GUEST_TLB_ACK hart=(\d+) mask=(\d+)")
 DEVICE = (r"DEV0 state=(\w+) epoch=(\d+) pid=\d+ req=0x[0-9a-fA-F]+ attempt=(\d+) "
           r"queued=(\d+) retired=(\d+) quarantine=(\d+) freed=(\d+) "
-          r"rejected=(\d+) recoveries=(\d+)")
+          r"rejected=(\d+) recoveries=(\d+) ")
 SAMPLE = re.compile(r"BLKVERIFY_SAMPLE index=(\d+) sector=(\d+) elapsed_us=(\d+)")
 
 
@@ -331,6 +331,8 @@ class Experiment:
         position = reset["capture_seq"]
         if held:
             require(held["capture_seq"] < freeze["capture_seq"], "driver freeze preceded the NBD hold")
+            require(freeze.get("op") == 2 and freeze.get("lba") == held["lba"]
+                    and freeze.get("bytes") == held["length"], "guest freeze refers to a different NBD request")
             self.gates[0].release()
             release = self.journal.events[-1]
             require(release["event"] == "HOST_RELEASE" and release["cookie"] == held["cookie"],
@@ -343,6 +345,8 @@ class Experiment:
         require(isinstance(req_id, int) and req_id > 0, "fault did not interrupt an active request")
         replay = await expect("GUEST_REPLAY", free["capture_seq"], dev_id=0,
                               epoch=epoch + 1, req_id=req_id, attempt=2)
+        require(all(replay.get(key) == freeze.get(key) for key in ("op", "lba", "bytes")),
+                "replay changed the original operation's range")
         complete = await expect("GUEST_COMPLETE", replay["capture_seq"], dev_id=0,
                                 epoch=epoch + 1, req_id=req_id, attempt=2, status=0)
         ready = await expect("GUEST_READY", complete["capture_seq"], dev_id=0, epoch=epoch + 1)
@@ -361,6 +365,7 @@ class Experiment:
         else:
             await self.fault(guest, mode)
             output = await guest.send(f"blkverify write {value}")
+            await self.journal.expect("GUEST_FAULT", start, dev_id=0, status={"recv": 1, "cpl": 2}[mode])
             held = None
         revoke = await self.replay(start, held)
         match = await guest.expect(f"BLKVERIFY_WRITE value={value} OK", output)
@@ -392,10 +397,11 @@ class Experiment:
             reset = await expect("GUEST_ENTER_RESET", freeze["capture_seq"], dev_id=0, epoch=epoch)
             self.gates[0].release()
             released = self.journal.events[-1]
-            require(released["cookie"] == held["cookie"] and req_id > 0,
+            require(released["cookie"] == held["cookie"] and req_id > 0 and
+                    freeze.get("lba") == held["lba"] and freeze.get("bytes") == held["length"],
                     "the control did not interrupt the selected NBD request")
             done = await expect("GUEST_DMA_FREE", reset["capture_seq"], dev_id=0, epoch=epoch)
-            dropped = await expect("GUEST_DROP", done["capture_seq"], dev_id=0, req_id=req_id)
+            dropped = await expect("GUEST_DROP", done["capture_seq"], dev_id=0, req_id=req_id, status=-2)
             position = dropped["capture_seq"]
             if self.args.strategy == "manual":
                 paused = await expect("GUEST_MANUAL_WAIT", position, dev_id=0)
@@ -435,10 +441,16 @@ class Experiment:
         async with self.guest() as guest:
             await guest.expect(PROMPT)
             await guest.expect(r"\[RECFS_READY\]")
+            injection_start = len(self.journal.events)
             start = await guest.send(f"{append} {stage}")
             hook = await guest.expect(rf"\[RECFS_CRASH\]\s+{stage}\s+{RECEIPT}", start)
             prompt = await guest.expect(PROMPT, hook.end())
             receipt = hook.groups()
+            flushes = [item for item in self.journal.events[injection_start:]
+                       if item["event"] == "HOST_NBD_FLUSH" and item["dev_id"] == 1 and item["status"] == 0]
+            require(len(flushes) == (1 if stage == "after-prepare" else 2),
+                    "NBD trace does not agree with the guest durability hook")
+            self.journal.record("HOST_RECFS_APPEND_FLUSH", durations_ns=[item["elapsed_ns"] for item in flushes])
             require("[RECFS_RECEIPT]" not in guest.output[start:prompt.start()],
                     "faulted append returned a receipt before recovery")
             if stage == "after-commit" and not self.args.without_dedup:
@@ -448,7 +460,9 @@ class Experiment:
         image_fields = dict(expect_key=f"{client}:{session}:{sequence}", expect_payload=payload, expect_count=1)
         if stage == "after-prepare":
             report = await self.oracle(expect_count=0)
-            require((report["uncommitted_tail"] or {}).get("valid"), "independent oracle found no durable prepare")
+            tail = report["uncommitted_tail"] or {}
+            require(tail.get("valid") and tail["key"] == request["key"] and
+                    tail["payload_hex"] == payload.encode().hex(), "oracle found no matching durable prepare")
         else:
             await self.oracle(**image_fields)
         restarted = json.loads(identity.read_text(encoding="utf-8"))
@@ -488,7 +502,12 @@ class Experiment:
             value = self.random.randint(1, 2147483647)
             await self.write(guest, value)
             first = await self.journal.expect("GUEST_REJECT_CPL", start, dev_id=0)
-            await self.journal.expect("GUEST_REJECT_CPL", first["capture_seq"], dev_id=0)
+            second = await self.journal.expect("GUEST_REJECT_CPL", first["capture_seq"], dev_id=0)
+            require(first.get("provided_req_id") == second.get("provided_req_id") == first["req_id"] and
+                    first.get("provided_epoch") == first["epoch"] - 1 and
+                    second.get("provided_epoch") == first["epoch"] and
+                    first.get("provided_attempt") == second.get("provided_attempt") == first["attempt"],
+                    "rejected messages do not show an old generation followed by a current duplicate")
             await self.check(guest, value)
             after = await self.device(guest)
             require(after["rejected"] == before["rejected"] + 2 and after["epoch"] == before["epoch"],
@@ -508,15 +527,19 @@ class Experiment:
             output = await guest.send(f"blkverify write {value}")
             held = await self.journal.expect("HOST_INFLIGHT", start, dev_id=0)
             failed = await self.journal.expect("GUEST_ENTER_UNAVAILABLE", held["capture_seq"], dev_id=0)
-            require(failed.get("pages", 0) > 0, "no unconfirmed DMA pages reported in quarantine")
+            require(failed.get("pages", 0) == 3 and failed["status"] == -6 and
+                    not any(item["event"] == "GUEST_DMA_FREE" and item["dev_id"] == 0
+                            for item in self.journal.events[start:failed["capture_seq"]]),
+                    "reset timeout did not retain its unconfirmed DMA pages")
             self.gates[0].release(fail=True)
-            fault = await guest.expect("BLKVERIFY_ERROR", output)
+            read_only = await guest.expect("FAT32_READ_ONLY status=-2", output)
+            fault = await guest.expect("BLKVERIFY_ERROR", read_only.end())
             await guest.expect(PROMPT, fault.end())
             await guest.expect(r"HEARTBEAT n=\d+", len(guest.output))
 
     async def resources(self, guest):
         snapshot = await guest.command_ok("blkverify resources", r"BLKVERIFY_RESOURCES procs=(\d+) "
-                                          r"pages_free=(\d+) buffers_busy=(\d+)")
+                                          r"pages_free=(\d+) buffers_busy=(\d+)\n")
         return tuple(int(value) for value in snapshot.groups())
 
     async def f08(self):
@@ -575,7 +598,8 @@ class Experiment:
             image.write(b"\x00\x00")
         async with self.guest() as guest:
             await guest.expect("FAT32_MOUNT_FAILED")
-            require("panic:" not in guest.output, "invalid FAT32 triggered a kernel panic")
+            position = await guest.send("probe")
+            await guest.expect("FAT32 offline; inspect host image and restart", position)
 
     async def run(self):
         shutil.copyfile(self.args.fat_image, self.fat)
@@ -585,11 +609,13 @@ class Experiment:
                    "F02": self.f02, "F03": lambda: self.fault_replay("cpl"),
                    "F04": lambda: self.durable("after-prepare"), "F05": lambda: self.durable("after-commit"),
                    "F06": self.f06, "F07": self.f07, "F08": self.f08, "F09": self.f09}
-        async with AsyncExitStack() as stack:
-            for image, socket, gate in zip((self.fat, self.rec), self.sockets, self.gates):
-                await stack.enter_async_context(NbdServer(image, socket, gate))
-            await methods[self.case]()
-        self.journal.record("HOST_DISK_OUTPUT", fat_sha256=sha256(self.fat), rec_sha256=sha256(self.rec))
+        try:
+            async with AsyncExitStack() as stack:
+                for image, socket, gate in zip((self.fat, self.rec), self.sockets, self.gates):
+                    await stack.enter_async_context(NbdServer(image, socket, gate))
+                await methods[self.case]()
+        finally:
+            self.journal.record("HOST_DISK_OUTPUT", fat_sha256=sha256(self.fat), rec_sha256=sha256(self.rec))
 
 
 def command_output(command):
@@ -674,8 +700,12 @@ def main():
     args = parser.parse_args()
     if args.repeat <= 0 or not 1 <= args.timeout <= 290 or (args.lba is not None and args.lba < 0):
         parser.error("require repeat > 0, 1 <= timeout <= 290 and lba >= 0")
-    if args.bench_samples < 0 or args.without_dedup and args.case != ["F05"]:
-        parser.error("require nonnegative bench samples and --without-dedup only with --case F05")
+    if not 0 <= args.bench_samples <= 10000 or args.without_dedup and args.case != ["F05"]:
+        parser.error("require 0 <= bench samples <= 10000 and --without-dedup only with --case F05")
+    if args.strategy != "replay" and args.case != ["F02"]:
+        parser.error("--strategy applies to an individual F02 run")
+    if sys.platform == "win32":
+        parser.error("run with Linux Python and QEMU, for example inside WSL")
     for option in ("bios", "kernel", "fat_image", "rec_image", "output"):
         setattr(args, option, getattr(args, option).resolve())
     try:

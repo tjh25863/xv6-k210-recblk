@@ -78,17 +78,43 @@ static uint32 sequence;
 static int raw_pid;
 static int raw_dead_pid;
 
+static char *
+decimal(char buf[21], uint64 value)
+{
+  char *end = buf + 20;
+  *end = 0;
+  do {
+    *--end = '0' + value % 10;
+    value /= 10;
+  } while (value);
+  return end;
+}
+
+static void
+write_event(struct blk_device *d, char *name, int status, uint32 pages,
+            struct blk_cpl_msg *received)
+{
+  struct blk_request *r = d->head;
+  char req[21], ts[21], lba[21], provided[21];
+  acquire(&event_lock);
+  printf("[EVT] {\"seq\":%d,\"source\":\"guest\",\"event\":\"%s\","
+         "\"dev_id\":%d,\"req_id\":%s,\"epoch\":%d,\"attempt\":%d,"
+         "\"hart\":%d,\"status\":%d,\"ts\":%s,\"pages\":%d,"
+         "\"op\":%d,\"lba\":%s,\"bytes\":%d,\"provided_req_id\":%s,"
+         "\"provided_epoch\":%d,\"provided_attempt\":%d}\n",
+         ++sequence, name, d->id, decimal(req, r ? r->msg.request_id : 0),
+         d->epoch, r ? r->msg.attempt : 0, cpuid(), status, decimal(ts, r_time()), pages,
+         r ? r->msg.op : 0, decimal(lba, r ? r->msg.lba : 0),
+         r ? r->msg.nr_sectors * BLK_SECTOR_SIZE : 0,
+         decimal(provided, received ? received->request_id : 0),
+         received ? received->epoch : 0, received ? received->attempt : 0);
+  release(&event_lock);
+}
+
 static void
 event(struct blk_device *d, char *name, int status, uint32 pages)
 {
-  struct blk_request *r = d->head;
-  acquire(&event_lock);
-  printf("[EVT] {\"seq\":%d,\"source\":\"guest\",\"event\":\"%s\","
-         "\"dev_id\":%d,\"req_id\":%d,\"epoch\":%d,\"attempt\":%d,"
-         "\"hart\":%d,\"status\":%d,\"ts\":%d,\"pages\":%d}\n",
-         ++sequence, name, d->id, r ? (int)r->msg.request_id : 0,
-         d->epoch, r ? r->msg.attempt : 0, cpuid(), status, (int)r_time(), pages);
-  release(&event_lock);
+  write_event(d, name, status, pages, 0);
 }
 
 static void
@@ -150,6 +176,39 @@ driver_running(struct blk_device *d, struct proc *p)
   int killed = p->killed;
   release(&p->lock);
   return !killed && driver_matches(d, p) && active(d);
+}
+
+static int
+wait_driver(struct blk_device *d, struct proc *p, void *chan)
+{
+  // Keep p->lock across the killed check and the sleep transition, since
+  // kill(pid) can wake a process independently of the device lock.
+  acquire(&p->lock);
+  if (p->killed) {
+    release(&p->lock);
+    return -1;
+  }
+  release(&d->lock);
+  sleep(chan, &p->lock);
+  release(&p->lock);
+  acquire(&d->lock);
+  return 0;
+}
+
+static int
+read_user(struct proc *p, void *dst, uint64 addr, uint n)
+{
+  if (addr >= p->sz || n > p->sz - addr)
+    return -1;
+  return copyin(p->pagetable, dst, addr, n);
+}
+
+static int
+write_user(struct proc *p, uint64 addr, void *src, uint n)
+{
+  if (addr >= p->sz || n > p->sz - addr)
+    return -1;
+  return copyout(p->pagetable, addr, src, n);
 }
 
 static void
@@ -630,7 +689,7 @@ sys_drv_ready(void)
     return -1;
 
   struct blk_driver_config cfg = {0};
-  if (phase == 1 && copyin2((char *)&cfg, addr, sizeof(cfg)) < 0)
+  if (phase == 1 && read_user(p, &cfg, addr, sizeof(cfg)) < 0)
     return -1;
   struct blk_device *d = &devices[p->blk_dev];
   acquire(&d->lock);
@@ -644,7 +703,7 @@ sys_drv_ready(void)
     cfg.used_pa = (uint64)d->dma.used;
     cfg.data_pa = (uint64)d->dma.data;
     cfg.epoch = d->epoch;
-    result = copyout2(addr, (char *)&cfg, sizeof(cfg));
+    result = write_user(p, addr, &cfg, sizeof(cfg));
   } else if (phase == 1 && cfg.epoch == d->epoch && cfg.features == VMM_F_FLUSH &&
              cfg.desc_pa == (uint64)d->dma.desc && cfg.used_pa == (uint64)d->dma.used &&
              cfg.data_pa == (uint64)d->dma.data && cfg.capacity &&
@@ -681,8 +740,9 @@ sys_drv_recv(void)
 
   struct blk_device *d = &devices[p->blk_dev];
   acquire(&d->lock);
-  while (driver_running(d, p) && !may_receive(d))
-    sleep(d, &d->lock);
+  while (driver_matches(d, p) && active(d) && !may_receive(d))
+    if (wait_driver(d, p, d) < 0)
+      break;
   if (!driver_running(d, p)) {
     release(&d->lock);
     return -1;
@@ -717,7 +777,7 @@ sys_drv_recv(void)
 #endif
   }
   vmm_fence();
-  int result = copyout2(addr, (char *)&msg, sizeof(msg));
+  int result = write_user(p, addr, &msg, sizeof(msg));
   if (result < 0)
     freeze(d, -2);
   release(&d->lock);
@@ -732,8 +792,9 @@ sys_drv_wait_irq(void)
     return -1;
   struct blk_device *d = &devices[p->blk_dev];
   acquire(&d->lock);
-  while (driver_running(d, p) && !d->irq)
-    sleep(&d->irq, &d->lock);
+  while (driver_matches(d, p) && active(d) && !d->irq)
+    if (wait_driver(d, p, &d->irq) < 0)
+      break;
   int result = -1;
   if (driver_running(d, p)) {
     result = d->irq;
@@ -779,7 +840,7 @@ sys_drv_complete(void)
   uint64 addr;
   argaddr(0, &addr);
   struct blk_cpl_msg msg;
-  if (copyin2((char *)&msg, addr, sizeof(msg)) < 0 || msg.dev_id >= BLK_DEVICES)
+  if (read_user(p, &msg, addr, sizeof(msg)) < 0 || msg.dev_id >= BLK_DEVICES)
     return -1;
   struct blk_device *d = &devices[msg.dev_id];
   acquire(&d->lock);
@@ -817,7 +878,7 @@ sys_drv_complete(void)
   }
   if (!accepted) {
     d->rejected++;
-    event(d, "GUEST_REJECT_CPL", -1, d->retired);
+    write_event(d, "GUEST_REJECT_CPL", -1, d->retired, &msg);
   }
   release(&d->lock);
   return accepted ? 0 : -1;
@@ -845,7 +906,7 @@ sys_blk_stat(void)
     .rejected = d->rejected, .recoveries = d->recoveries, .driver_pid = d->owner_pid,
   };
   release(&d->lock);
-  return copyout2(addr, (char *)&snap, sizeof(snap));
+  return write_user(myproc(), addr, &snap, sizeof(snap));
 }
 
 uint64
@@ -857,7 +918,8 @@ sys_blk_raw_io(void)
   argaddr(1, &lba);
   argint(2, &sectors);
   argaddr(3, &addr);
-  if (!(myproc()->caps & CAP_RAW_VOL) || !io_valid(op, sectors))
+  struct proc *p = myproc();
+  if (!(p->caps & CAP_RAW_VOL) || !io_valid(op, sectors))
     return BLK_RES_DENIED;
   if (op == BLK_OP_FLUSH)
     return blk_io(1, op, 0, 0, 0);
@@ -867,9 +929,9 @@ sys_blk_raw_io(void)
     return BLK_RES_DENIED;
   uint bytes = sectors * BLK_SECTOR_SIZE;
   int status = BLK_RES_DENIED;
-  if (op == BLK_OP_READ || copyin2(buf, addr, bytes) == 0) {
+  if (op == BLK_OP_READ || read_user(p, buf, addr, bytes) == 0) {
     status = blk_io(1, op, lba, sectors, buf);
-    if (status == BLK_RES_OK && op == BLK_OP_READ && copyout2(addr, buf, bytes) < 0)
+    if (status == BLK_RES_OK && op == BLK_OP_READ && write_user(p, addr, buf, bytes) < 0)
       status = BLK_RES_DENIED;
   }
   kfree(buf);

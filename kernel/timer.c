@@ -11,6 +11,7 @@
 #include "include/proc.h"
 #ifdef RECBLK
 #include "include/blkdev.h"
+#include "include/tlb.h"
 #endif
 
 struct spinlock tickslock;
@@ -35,6 +36,9 @@ set_next_timeout() {
 }
 
 void timer_tick() {
+#ifdef RECBLK
+    blk_tlb_timer();
+#endif
     if (cpuid() == 0) {
         acquire(&tickslock);
         ticks++;

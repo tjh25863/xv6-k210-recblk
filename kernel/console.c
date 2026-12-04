@@ -19,6 +19,7 @@
 #include "include/memlayout.h"
 #include "include/riscv.h"
 #include "include/proc.h"
+#include "include/printf.h"
 #include "include/sbi.h"
 
 #define BACKSPACE 0x100
@@ -34,6 +35,15 @@ void consputc(int c) {
     sbi_console_putchar(c);
   }
 }
+
+static void
+echo(int c)
+{
+  console_output_lock();
+  consputc(c);
+  console_output_unlock();
+}
+
 struct {
   struct spinlock lock;
   
@@ -53,14 +63,14 @@ consolewrite(int user_src, uint64 src, int n)
 {
   int i;
 
-  acquire(&cons.lock);
+  console_output_lock();
   for(i = 0; i < n; i++){
     char c;
     if(either_copyin(&c, user_src, src+i, 1) == -1)
       break;
     sbi_console_putchar(c);
   }
-  release(&cons.lock);
+  console_output_unlock();
 
   return i;
 }
@@ -140,14 +150,14 @@ consoleintr(int c)
     while(cons.e != cons.w &&
           cons.buf[(cons.e-1) % INPUT_BUF] != '\n'){
       cons.e--;
-      consputc(BACKSPACE);
+      echo(BACKSPACE);
     }
     break;
   case C('H'): // Backspace
   case '\x7f':
     if(cons.e != cons.w){
       cons.e--;
-      consputc(BACKSPACE);
+      echo(BACKSPACE);
     }
     break;
   default:
@@ -158,7 +168,7 @@ consoleintr(int c)
       c = (c == '\r') ? '\n' : c;
       #endif
       // echo back to the user.
-      consputc(c);
+      echo(c);
 
       // store for consumption by consoleread().
       cons.buf[cons.e++ % INPUT_BUF] = c;

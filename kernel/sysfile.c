@@ -97,9 +97,25 @@ sys_write(void)
   int n;
   uint64 p;
 
-  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &p) < 0)
+  if(argint(2, &n) < 0 || argaddr(1, &p) < 0)
     return -1;
 
+#ifdef RECBLK
+  struct proc *proc = myproc();
+  if (proc->caps & CAP_BOOT_BUNDLE) {
+    char line[512];
+    int fd;
+    if (argint(0, &fd) < 0 || (fd != 1 && fd != 2) ||
+        n < 0 || n > sizeof(line) ||
+        (n && (p >= proc->sz || (uint64)n > proc->sz - p)) ||
+        copyin(proc->pagetable, line, p, n) < 0)
+      return -1;
+    return devsw[CONSOLE].write(0, (uint64)line, n);
+  }
+#endif
+
+  if(argfd(0, 0, &f) < 0)
+    return -1;
   return filewrite(f, p, n);
 }
 

@@ -35,9 +35,8 @@ def controls(meta, records):
 
 def collect(directory, meta):
     run = meta["run_id"]
-    for window in (records := events(directory, meta, "F00")):
-        if window["event"] != "HOST_IO_WINDOW":
-            continue
+    records = events(directory, meta, "F00")
+    for window in grouped(records, "HOST_IO_WINDOW"):
         layout = window["layout"]
         measured = [sample for sample in grouped(records, "HOST_IO_SAMPLE") if sample["layout"] == layout]
         if not measured:
@@ -55,26 +54,31 @@ def collect(directory, meta):
         replays = grouped(records, "GUEST_REPLAY")
         completions = grouped(records, "GUEST_COMPLETE")
         ready = grouped(records, "GUEST_READY")
-        if freezes and ready:
+        holds = grouped(records, "HOST_INFLIGHT")
+        if freezes and ready and holds:
             fault = freezes[0]
             recovery = next((event for event in ready if event["dev_id"] == fault["dev_id"]
                              and event["epoch"] > fault["epoch"]), None)
             if recovery:
                 yield dict(group="Ctrl-2", variant=meta.get("strategy", "replay"), run_id=run,
-                           controls=controls(meta, records), recovery_ms=round(
+                           controls=controls(meta, records), lba=holds[0]["lba"], bytes=holds[0]["length"],
+                           recovery_ms=round(
                                (recovery["capture_ns"] - fault["capture_ns"]) / 1e6, 3),
                            transparent_completion=int(bool(replays and completions)),
                            manual_interventions=len(grouped(records, "HOST_MANUAL_RECOVER")))
     if records := events(directory, meta, "F05"):
         checks = grouped(records, "HOST_IMAGECHECK")
         retries = grouped(records, "HOST_RECFS_RETRY")
+        flushes = grouped(records, "HOST_RECFS_APPEND_FLUSH")
         if checks and retries:
             report = checks[-1]["report"]
             yield dict(group="Ctrl-3", variant=meta.get("receipts", "persistent"), run_id=run,
                        controls=controls(meta, records), committed_records=report["count"],
                        duplicate_key_count=len(report.get("duplicate_keys", [])),
                        recovered_original_receipt=int(retries[-1]["original_receipt"]),
-                       cold_retry_ms=round(retries[-1]["elapsed_ns"] / 1e6, 3))
+                       cold_retry_ms=round(retries[-1]["elapsed_ns"] / 1e6, 3),
+                       commit_backend_flush_ms=round(sum(flushes[0]["durations_ns"]) / 1e6, 3)
+                       if flushes else None)
 
 
 CHARTS = {
@@ -88,12 +92,14 @@ def chart(path, group, rows):
     title, metric, units, expected = CHARTS[group]
     comparisons = {}
     for row in rows:
-        key = row["controls"], row.get("layout")
+        key = (row["controls"], row.get("layout"), row.get("sample_count"),
+               row.get("lba"), row.get("bytes"))
         comparisons.setdefault(key, {}).setdefault(row["variant"], []).append(row)
     matched = [(key, variants) for key, variants in comparisons.items() if set(expected) <= variants.keys()]
     usable = matched or list(comparisons.items())
     series = []
-    for index, ((_, layout), variants) in enumerate(usable, 1):
+    for index, (key, variants) in enumerate(usable, 1):
+        layout = key[1]
         for name, subset in variants.items():
             values = [row[metric] for row in subset]
             label = " · ".join(str(item) for item in (layout, name, f"group {index}") if item)
@@ -120,17 +126,19 @@ def chart(path, group, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--all", action="store_true", help="export all three groups")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--all", action="store_true", help="export all three groups")
+    selection.add_argument("--group", choices=tuple(CHARTS), help="export only this group")
     parser.add_argument("--evidence", type=Path, default=ROOT / "recovery-runs")
     parser.add_argument("--output", type=Path, default=ROOT / "recovery-runs" / "benchmarks")
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True, parents=True)
     rows = []
-    for manifest in sorted(args.evidence.glob("*/run.json")):
+    for manifest in sorted(args.evidence.rglob("run.json")):
         meta = json.loads(manifest.read_text(encoding="utf-8"))
         rows.extend(collect(manifest.parent, meta))
     coverage = {}
-    for group in CHARTS:
+    for group in (args.group,) if args.group else CHARTS:
         subset = [row for row in rows if row["group"] == group]
         fields = list(dict.fromkeys(key for row in subset for key in row)) or ["group", "variant", "run_id"]
         with (args.output / f"{group}.csv").open("w", encoding="utf-8", newline="") as handle:

@@ -1,0 +1,51 @@
+[rustsbi] RustSBI version 0.1.1
+.______       __    __      _______.___________.  _______..______   __
+|   _  \     |  |  |  |    /       |           | /       ||   _  \ |  |
+|  |_)  |    |  |  |  |   |   (----`---|  |----`|   (----`|  |_)  ||  |
+|      /     |  |  |  |    \   \       |  |      \   \    |   _  < |  |
+|  |\  \----.|  `--'  |.----)   |      |  |  .----)   |   |  |_)  ||  |
+| _| `._____| \______/ |_______/       |__|  |_______/    |______/ |__|
+
+[rustsbi] Platform: QEMU (Version 0.1.0)
+[rustsbi] misa: RV64ACDFHIMSU
+[rustsbi] mideleg: 0x1666
+[rustsbi] medeleg: 0xb1ab
+[rustsbi-dtb] Hart count: cluster0 with 2 cores
+[rustsbi] Kernel entry: 0x80200000
+  (`-.            (`-.                            .-')       ('-.    _   .-')
+ ( OO ).        _(OO  )_                        .(  OO)    _(  OO)  ( '.( OO )_ 
+(_/.  \_)-. ,--(_/   ,. \  ,--.                (_)---\_)  (,------.  ,--.   ,--.) ,--. ,--.  
+ \  `.'  /  \   \   /(__/ /  .'       .-')     '  .-.  '   |  .---'  |   `.'   |  |  | |  |   
+  \     /\   \   \ /   / .  / -.    _(  OO)   ,|  | |  |   |  |      |         |  |  | | .-')
+   \   \ |    \   '   /, | .-.  '  (,------. (_|  | |  |  (|  '--.   |  |'.'|  |  |  |_|( OO )
+  .'    \_)    \     /__)' \  |  |  '------'   |  | |  |   |  .--'   |  |   |  |  |  | | `-' /
+ /  .'.  \      \   /    \  `'  /              '  '-'  '-. |  `---.  |  |   |  | ('  '-'(_.-'
+'--'   '--'      `-'      `----'                `-----'--' `------'  `--'   `--'   `-----'
+hart 0 init done
+hart 1 init done
+[EVT] {"seq":1,"source":"guest","event":"GUEST_STARTING","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":892184,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":2,"source":"guest","event":"GUEST_STARTING","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":911725,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":3,"source":"guest","event":"GUEST_READY","dev_id":1,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":0,"ts":1008075,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":4,"source":"guest","event":"GUEST_READY","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":1,"status":0,"ts":1022587,"pages":3,"op":0,"lba":0,"bytes":0,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+init: starting sh
+-> / $ blkverify seed
+BLKVERIFY_SEED OK
+-> / $ drvtop
+[RECFS_READY] count=0 readonly=0
+DEV0 state=READY epoch=1 pid=3 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+DEV1 state=READY epoch=1 pid=4 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+RESOURCES processes=7 free_pages=2840
+-> / $ drvtop fault 0 stale
+FAULT_ARMED dev=0 mode=stale
+-> / $ blkverify write 1373158607
+[EVT] {"seq":5,"source":"guest","event":"GUEST_FAULT","dev_id":0,"req_id":91,"epoch":1,"attempt":1,"hart":0,"status":3,"ts":2869923,"pages":3,"op":1,"lba":18136,"bytes":512,"provided_req_id":0,"provided_epoch":0,"provided_attempt":0}
+[EVT] {"seq":6,"source":"guest","event":"GUEST_REJECT_CPL","dev_id":0,"req_id":91,"epoch":1,"attempt":1,"hart":0,"status":-1,"ts":2896643,"pages":0,"op":1,"lba":18136,"bytes":512,"provided_req_id":91,"provided_epoch":0,"provided_attempt":1}
+[EVT] {"seq":7,"source":"guest","event":"GUEST_REJECT_CPL","dev_id":0,"req_id":0,"epoch":1,"attempt":0,"hart":0,"status":-1,"ts":2914409,"pages":0,"op":0,"lba":0,"bytes":0,"provided_req_id":91,"provided_epoch":1,"provided_attempt":1}
+BLKVERIFY_WRITE value=1373158607 OK
+-> / $ blkverify check 1373158607
+BLKVERIFY_CHECK value=1373158607 OK
+-> / $ drvtop
+DEV0 state=READY epoch=1 pid=3 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=2 recoveries=0 recovery_us=0
+DEV1 state=READY epoch=1 pid=4 req=0x0000000000000000 attempt=0 queued=0 retired=0 quarantine=0 freed=0 rejected=0 recoveries=0 recovery_us=0
+RESOURCES processes=7 free_pages=2840
+-> / $ qemu-system-riscv64: terminating on signal 15 from pid 3351 (python3)
