@@ -93,10 +93,9 @@ blk_tlb_shootdown(void)
   while (pending) {
     if (r_sip() & 2)
       blk_tlb_interrupt();
-    for (int h = 0; h < NCPU; ++h)
-      if ((pending & (1UL << h)) &&
-          __atomic_load_n(&acknowledged[h], __ATOMIC_ACQUIRE) == generation)
-        pending &= ~(1UL << h);
+    // TODO(EXP2): Retire each peer's pending bit after that peer has
+    // acknowledged this generation. Until implemented, let the existing
+    // timeout keep the old DMA pages quarantined.
     if (pending && r_time() >= deadline) {
       error = 1;
       break;
