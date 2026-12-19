@@ -1,174 +1,190 @@
 # 实验一　用户态 VirtIO 块驱动与中断转发
 
-文档许可：[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+**实验性质：** 验证、设计<br>
+**建议学时：** 6 学时<br>
+**任务数：** 　3 个<br>
+**实验难度：** ★★★★☆
 
-对应课程章节：《操作系统原理》I/O 子系统、MMIO 与 DMA、外部中断控制（PLIC）、进程地址空间与最小权限隔离
+## 一、　实验目的
 
----
+- 跟踪一次读盘，说明内核、用户态驱动和设备各自操作哪一段内存。
+- 完成设备协商、描述符链构造和完成项解析，掌握请求的发布顺序。
+- 对照正常读回与读错日志，解释中断、请求完成和数据持久化的区别。
 
-## 1. 实验目标与前置条件
+## 二、　预备知识
 
-### 1.1 实验目标
+#### 谁在执行一次读盘
 
-1. 理解将块设备驱动从单内核迁出至独立用户态进程的系统架构，掌握内核只读启动包如何打破“挂载根文件系统依赖块驱动、加载块驱动又依赖根文件系统”的引导循环。
-2. 掌握 **VirtIO 1.3 现代 MMIO（Version=2）** 的初始化状态机、特性位协商（`VMM_F_VERSION1`、`VMM_F_FLUSH`、`FEATURES_OK` 读回校验）以及 **Split Virtqueue 三段描述符链** 的构造与内存屏障保序要求。
-3. 理解内核 PLIC 外部中断确认与用户态 `drv_wait_irq()` 唤醒链路，以及主盘 I/O 错误如何沿 `disk_read/disk_write → bcache → FAT32` 向上安全传播。
-4. 独立实现VirtIO 队列与完成项的三级任务，完成系统验收和 Ctrl-1 对照分析。
-
-### 1.2 环境与前置要求
-
-- 运行环境：Linux 或 WSL2（参考 [开发环境搭建与工程构建指南](../03-开发环境搭建与工程构建指南.md)，可先执行 `bash scripts/check-env.sh` 校验工具链）。
-- 题目分支：`student-exp1`（根目录下附带简明入口 `STUDENT.md`）；完整参考答案：`main`。
-
----
-
-## 2. 实验原理与背景知识
-
-### 2.1 为什么把块设备驱动移出内核态？
-
-在原版 `xv6-k210` 及经典 `xv6-riscv` 中，磁盘驱动直接编译进内核态并拥有全物理内存访问权限；驱动中一旦出现指针越界、死循环或协议状态错乱，整台内核立即崩溃。
-
-微内核/混合内核思路将驱动下沉到独立用户进程 `virtblkd`：内核保留极简的**可信块代理**（`kernel/blkdev.c`），仅向当前活跃的 `virtblkd` 映射**4 个专属物理页**（1 页 MMIO 寄存器 + 3 页本代际 DMA 队列/数据页），且驱动无法看到内核内存或另一块磁盘的寄存器。
-
-### 2.2 端到端 I/O 与中断转发路径
-
-从普通用户进程读写 FAT32 文件到硬件落盘返回，完整经过以下控制流与数据流：
+应用发出一次读请求后，如果目标块还没有进入缓存，内核需要向设备取数。内核把请求交给用户进程 `virtblkd`，驱动填写队列，设备通过直接内存访问（DMA）把数据写到内存。此时应用仍在等待。直到内核收到并核对完成消息，读者才能使用这批数据。
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant App as 应用进程 (blkverify)
-  participant FS as FAT32 / bcache
-  participant Proxy as 内核块代理 (blkdev.c)
-  participant Drv as 用户态驱动 (virtblkd)
-  participant Dev as QEMU VirtIO-MMIO v2
-  participant PLIC as 内核 PLIC 陷阱处理
-
-  App->>FS: read() / write() / blk_flush()
-  FS->>Proxy: disk_read / disk_write / blk_io()
-  Note over Proxy: 写操作将业务数据拷入本代际 data_pa
-  Proxy->>Drv: drv_recv(&req) 交付 48B 请求消息
-  Drv->>Dev: vmm_submit() 写 3 段描述符 + fence + 推进 avail->idx + 写 VMM_NOTIFY
-  Drv->>Proxy: drv_wait_irq() 休眠等待中断
-  Dev-->>PLIC: 写入 used 环并拉高外部中断线
-  PLIC->>Dev: 读 VMM_IRQ_STATUS 并写 VMM_IRQ_ACK 清除中断
-  PLIC->>Proxy: blk_irq(dev) 唤醒阻塞中的 virtblkd
-  Drv->>Drv: vmm_poll() 校验 used->idx / id / len / result==0
-  Drv->>Proxy: drv_complete(&cpl) 回报 32B 完成消息
-  Note over Proxy: 核验 epoch/attempt/长度；读操作将 data_pa 拷回上层缓冲
-  Proxy-->>FS: 返回 BLK_RES_OK / BLK_RES_DENIED / BLK_RES_UNKNOWN
-  FS-->>App: 系统调用返回
+flowchart LR
+ A["应用进程"] -->|读块| B["内核代理"]
+ B -->|取请求| C["用户驱动"]
+ C -->|通知| D["块设备"]
+ D -->|写回| E["完成环"]
+ E -->|检查| F["用户驱动"]
+ F -->|交回执| G["内核代理"]
+ G -->|唤醒| H["应用进程"]
 ```
 
-### 2.3 VirtIO-MMIO v2 初始化状态机与特性协商原理
+**图 1-1　缓存未命中时，读请求的提交与返回路径**
 
-VirtIO 1.3 规范第 3.1.1 节强制要求现代模式（`VMM_VERSION == 2`）按严格次序初始化设备（此前必须由内核将 `VMM_STATUS` 写 `0` 并读回 `0` 确认复位）：
+#### 中断到达时，谁来检查数据
 
-1. **设备身份核验**：确认 `VMM_MAGIC == 0x74726976`（`"virt"`）、`VMM_VERSION == 2`、`VMM_DEVICE == 2`（块设备）且 `VMM_STATUS == 0`。
-2. **置位 `ACKNOWLEDGE (1)` 与 `DRIVER (2)`**：向设备宣告系统已识别并加载对应驱动。
-3. **特性位高低 32 位协商**：
-   - 写 `VMM_DEV_SEL = 0` 读取低 32 位设备特性 `low`：必须支持 `VMM_F_FLUSH (1 << 9)`（保证后续持久化屏障生效），且不能置位 `VMM_F_RO (1 << 5)`（本实验拒绝只读盘）。
-   - 写 `VMM_DEV_SEL = 1` 读取高 32 位设备特性 `high`：必须支持 `VMM_F_VERSION1 (1)`（即规范中的第 32 位 `VIRTIO_F_VERSION_1`，强制启用现代小端定长格式与显式物理地址）。
-   - 通过 `VMM_DRV_SEL = 0/1` 与 `VMM_DRV_FEAT` 向设备回写驱动最终选定的特性子集。
-4. **写并读回 `FEATURES_OK (8)`**：驱动置位 `VMM_FEATURES_OK` 后，**必须立刻再次读回 `VMM_STATUS` 检查该位是否仍然保持为 1**。若设备无法接受驱动所选的特性组合，设备会主动清零 `FEATURES_OK`，此时驱动必须放弃初始化并返回错误，绝不可盲目激活队列。
-5. **配置队列 0 与置位 `DRIVER_OK (4)`**：选择 `VMM_QUEUE_SEL = 0`，校验 `VMM_QUEUE_READY == 0` 且 `VMM_QUEUE_MAX >= 8`，检查 `desc_pa`/`used_pa`/`data_pa` 均 4 KiB 对齐，分别写入 `VMM_DESC_*`、`VMM_AVAIL_*`、`VMM_USED_*` 的 64 位物理地址，执行全向内存屏障 `fence iorw, iorw` 后写 `VMM_QUEUE_READY = 1` 与 `VMM_DRIVER_OK`。
+外部中断控制器 PLIC 将设备中断交给内核。从 `kernel/trap.c` 的 `plic_claim` 调用跟踪中断分发，再到 `kernel/blkdev.c` 查看 `blk_irq`。内核确认中断并通知驱动。驱动被唤醒后仍要读完成环，核对链头、长度和状态。图 1-1 下半段表示数据的检查路径，中断只负责通知。
 
-### 2.4 Split Virtqueue 三段描述符链与内存屏障
+- **先完成，后等待。** 若第一次轮询就看见新完成项，驱动可以直接处理，省去一次睡眠。
+- **先等待，后完成。** 驱动调用 `drv_wait_irq()` 等待通知。唤醒后回到循环，再检查设备是否真的写回了本次结果。
 
-本实验单页 `desc_pa` 内紧凑布局了描述符表（`+0`）、Available 环（`+128`）、块请求头（`+256`）和 1 字节结果字（`+272`）。每次块请求使用 3 个（FLUSH 为 2 个）链接描述符：
+#### 课前推演
 
-| 描述符 | 物理地址 | 长度 | 标志位 | 方向与作用 |
-| :---: | --- | :---: | --- | --- |
-| `desc[0]` | `desc_pa + 256` | 16 B | `NEXT` | **设备只读**：`struct vmm_header`（`type`、`sector`） |
-| `desc[1]` | `data_pa`（FLUSH 跳过） | `nr_sectors * 512` | `NEXT`（读操作另加 `WRITE`） | **数据缓冲**：读操作由设备写内存，写操作由设备读内存 |
-| `desc[2]` | `desc_pa + 272` | 1 B | `WRITE` | **设备可写**：1 字节完成状态字（提交前预填 `0xff`，成功时设备写 `0`） |
+画出 `bread → blk_io → drv_recv → vmm_submit → vmm_poll → drv_complete` 的时序图。分别标出 CPU 写描述符、设备写数据和应用恢复运行的时刻。假设设备只写了状态字，怎样判断读到的数据是否完整？
 
-**双屏障规则**：在 RISC-V 弱内存序模型下，提交请求前必须在写完描述符内容与 `avail->ring[]` 后执行 `fence iorw, iorw` 再更新 `avail->idx`，随后再执行一次 `fence iorw, iorw` 才写 `VMM_NOTIFY` 门铃；轮询 `used->idx` 变化后也必须执行 `fence iorw, iorw` 才能读取 `used->ring[]` 与 DMA 数据，防止乱序读取旧内存。
+<!-- page -->
 
----
+## 三、　实验内容
 
-## 3. 代码结构与实现指导
+### 3.1　实验准备与初次运行
 
-### 3.1 涉及核心文件导读
-
-| 文件路径 | 角色与阅读重点 |
-| --- | --- |
-| `kernel/include/virtio_modern.h` | VirtIO-MMIO v2 全部寄存器偏移、特性位、用户态 4 页虚拟地址常量与 `vmm_read/vmm_write/vmm_addr/vmm_fence` 辅助函数 |
-| `kernel/include/virtio_split.h` | **实验一核心修复文件**：内核参考驱动与用户态驱动共用的 `vmm_start()`、`vmm_submit()`、`vmm_poll()` 内联库 |
-| `xv6-user/virtblkd.c` | 用户态驱动主程序：`drv_ready(0)` 取 DMA 物理地址 → `vmm_start()` → `drv_ready(1)` 报容量与特性 → `drv_recv`/`vmm_submit`/`drv_wait_irq`/`vmm_poll`/`drv_complete` 服务循环 |
-| `kernel/bootbundle.S` | 利用 `.incbin` 将 `drvinit`/`virtblkd`/`recfsd` 内嵌进内核只读启动包 |
-| `kernel/blkdev.c` | 重点阅读 `sys_drv_spawn`（4 页映射）、`sys_drv_ready`（两阶段握手与 0 号扇区探测）、`blk_irq`（PLIC 转发唤醒） |
-| `kernel/disk.c` · `kernel/bio.c` · `kernel/fat32.c` | 观察 `disk_read`/`disk_write` 返回错误码如何经 `bread()` 释放缓存并安全上报至 FAT32 与 `blkverify` |
-| `kernel/virtio_modern.c` | 与用户态驱动共用 `virtio_split.h` 的内核态现代 VirtIO 对照驱动（`BLOCK_MODE=modern`） |
-
-### 3.2 分级实现与自测
-
-在 `student-exp1` 的 `kernel/include/virtio_split.h` 中依次实现三级任务。搜索 `TODO(EXP1-L`，同一级可能有多处。保留函数签名和已有调用端。先用宿主 C 编译器检查各级，完成三级后再运行 QEMU。
-
-宿主测试默认调用 `cc`，可用 `--cc gcc` 或 `--cc clang` 指定。`--level N` 累计检查前 N 级。测试用模拟设备和实际 C 函数检查行为，无法替代真实中断、跨核内存顺序及持久化的系统验证。
-
-#### L1 基础 · 设备协商与初始化
-
-实现 `vmm_start`。核验魔数、现代版本、块设备类型和复位态。按顺序写 ACKNOWLEDGE 和 DRIVER。区分设备特性高低字，只接受支持 FLUSH、VERSION_1 的可写盘，只回写所需位，读回 FEATURES_OK。检查队列 0 可用、容量足够且三个页地址对齐，再初始化游标并发布三个 64 位物理地址。屏障后启用队列，最后置 DRIVER_OK。成功返回 0，失败返回 -1。
-
-`python3 tools/labs/check.py 1 --level 1`
-
-对比拒绝特性和只读盘的寄存器访问顺序，说明两种路径在哪一步停止。
-
-#### L2 进阶 · 构造并发布请求
-
-实现 `vmm_submit`。从操作码、LBA 和长度生成请求头，清零保留字段，预置状态 0xff。构造头、可选数据、状态描述符。区分设备读写方向，FLUSH 不带数据且扇区为零。把链头写入 avail 槽位，用两道屏障分别约束索引发布与门铃通知。
-
-`python3 tools/labs/check.py 1 --level 2`
-
-画出 READ 和 FLUSH 两条链，指出首个屏障前哪些字段必须可见。
-
-#### L3 挑战 · 解析异常完成项
-
-实现 `vmm_poll`。队列深度为 1。无新项返回 PENDING。先观察 used 索引，再经读屏障读取条目，校验步长、链头和实际写入字节数。正确处理 65535 → 0，设备错误 1、2 与未知状态分别映射为 IO_ERROR 和 MALFORMED。完成项只能消费一次。
-
-`python3 tools/labs/check.py 1 --level 3`
-
-增加一个畸形完成项用例，并给出合法读请求与畸形项的状态、长度和游标变化。
-
----
-
-## 4. 四步法实验流程
-
-### 第一步　预测（Predict）
-
-动手修改代码前，在实验报告中完成以下推导：
-1. 绘制 `bread → blk_io → drv_recv → split queue → IRQ → drv_complete` 的完整时序图，明确标注：
-   - 每次用户态与内核态的切换边界；
-   - 描述符表、Available 环、Used 环各自的生产者与消费者；
-   - `desc[0..2].addr` 存放的是虚拟地址还是物理地址，以及为什么。
-2. 解释为什么向 `VMM_STATUS` 写入 `VMM_FEATURES_OK` 之后**必须再读回核验**，而不能直接进入队列配置阶段。
-3. 预测：如果 `vmm_start()` 持续返回 `-1`，内核在启动主盘 `dev0` 时会发生 kernel panic 还是进入何种降级状态？旧代分配的 3 页 DMA 是否会被泄漏？
-
-### 第二步　复现（Reproduce）
-
-运行 `python3 tools/labs/check.py 1`。初始三级均应失败。先记录每级的首个失败断言，对照源码解释原因。初始骨架若直接在 QEMU 启动，预期现象为初始化拒绝激活设备。每实现一级，运行第 3.2 节对应命令，核对已完成各级继续通过。
-
-### 第三步　实现与系统验收（Fix）
-
-三级自测通过后，在 Linux 或 WSL2 运行以下命令。
+1. 在 Linux 或 WSL2 的仓库根目录打开终端。首次练习时，从本实验的学生分支建立独立工作目录。已有该目录的同学直接进入，保留自己的修改。
 
 ```bash
-# 1. 自动验收：F00（基线写入、刷盘与冷启动读回）与 F09（读 EIO 传播与坏 BPB 拒挂）
-python3 tools/recovery/run.py --build --case F00 --case F09 --cpus 1 --skip-usertests
-
-# 2. 如需顺带回归继承的完整 xv6 usertests（约 1–2 分钟）
-python3 tools/recovery/run.py --build --case F00 --cpus 2 --timeout 180
+git worktree add -b lab1-work ../work-exp1 origin/student-exp1
+cd ../work-exp1
+git grep -n -F 'TODO(EXP1-L' -- kernel/include/virtio_split.h
+python3 tools/labs/check.py 1 --level 1
 ```
 
-#### 手工交互测试与预期输出
+2. 学生版有占位代码，初测应显示 FAIL。打开 `tools/labs/exp1.c` 的 `basic()`，核对下面的失败断言。修改代码后行号可能变化。若直接通过，先用 `git branch --show-current` 核对分支。缺少 cc 时可在自测命令末尾加 `--cc gcc`。
+```text
+tools/labs/exp1.c:93 [basic] vmm_start(&q) == 0
+```
+
+3. 自测在宿主机编译实际函数，`--level 2` 会连测前两级。完成三级后再启动 QEMU。课程环境建议使用 Ubuntu 24.04，运行 `bash scripts/check-env.sh --with-tests` 检查交叉编译器、镜像工具和模拟器，缺项参照 `scripts/setup-env.sh` 安装。
+
+### 3.2　分级实现与自测
+
+#### 3.2.1　基础任务　协商特性并启用 0 号队列
+
+在 `kernel/include/virtio_split.h` 打开 `vmm_start`。`drv_ready` 的第一阶段已提供物理地址，`virtio_modern.h` 定义寄存器偏移。先用下面的读法检查设备身份，再补全后续操作。
+
+```c
+uint64 mmio = q->base;
+uint32 magic = vmm_read(mmio, VMM_MAGIC);
+```
+
+1. 要求魔数为 `0x74726976`，版本和设备类型均为 2，初始状态为 0。失败返回 -1。用按位或逐次保留已有状态位，写入 ACKNOWLEDGE，再加入 DRIVER。
+2. 分别将 `VMM_DEV_SEL` 设为 0 和 1，读取两个 32 位特性字。低字必须有 FLUSH 且无 RO，高字必须有 VERSION_1。通过 `VMM_DRV_SEL` 和 `VMM_DRV_FEAT` 分组写回所需的两位。加入 FEATURES_OK 后重新读取状态，设备可拒绝本次协商。
+3. 选择队列 0，检查尚未激活、容量至少为 8，三页物理地址均按 4096 字节对齐。清零 avail 的 flags、idx 和本地 seen。设置队列长度，用 `vmm_addr` 写入 desc、avail、used 的完整地址，avail 位于描述符页内偏移 128 处。
+4. 执行 `vmm_fence()`，激活队列，最后加入 DRIVER_OK 并返回 0。重跑上面的一级自测，记录成功路径的状态值 0、1、3、11、15。当 `refuse` 为 1 时，协商停在哪一步？只读盘呢？解释为何不能提前写入 15。
+
+#### 从第一次失败追到寄存器
+
+`basic()` 的第一条断言期望正常设备启动成功。若这一步通过而 `selected[1]` 不符，请在模拟的 `vmm_write` 中依次记录 off 和 value，检查写高字前切换的是设备特性选择器还是驱动特性选择器。选择器取值都是 0 或 1，作用对象不同。
+
+<!-- page -->
+
+#### 3.2.2　进阶任务　构造并发布一条请求
+
+先在 `tools/labs/exp1.c` 的 `reset()` 中找到队列 q。CPU 通过 `q->desc` 修改内存，设备从描述符的 addr 字段获取物理地址。模拟器把三页放在 4 GiB 以上，恰好可以发现截断高 32 位的错误。请先算出请求头和状态字的位置。
+
+```c
+.desc_pa = 0x100002000ULL, .used_pa = 0x200009000ULL,
+.data_pa = 0x300005000ULL
+```
+
+| 描述符 | 设备访问的地址 | 字节数 | 设备的动作 | 下一项 |
+| --- | --- | --- | --- | --- |
+| desc[0] | desc_pa + 256 | 16 | 读请求头 | 读写 1，刷盘 2 |
+| desc[1] | data_pa | 1024 | 读盘时写内存 | 2 |
+| desc[2] | desc_pa + 272 | 1 | 写完成状态 | 结束 |
+
+**图 1-2　读取两个扇区时的描述符链及刷盘分支**
+
+1. 打开 `vmm_submit`。将 READ、WRITE、FLUSH 分别映射到 `VMM_T_IN`、`VMM_T_OUT`、`VMM_T_FLUSH`。清零 reserved，读写保留完整的 64 位 LBA，刷盘的 sector 置零。把结果字节预填为 `0xff`，以便识别设备未写回。
+2. 参考图 1-2，用头文件中的偏移宏填写地址。还有后继的项带 NEXT 标志。设备向内存写入时才设置 `VMM_DESC_WRITE`。刷盘跳过数据项，直接从 0 指向 2。末项不再链接。
+3. 取出旧的 avail 索引，在旧索引模 8 的槽中填入链头编号。执行一次屏障后推进 16 位索引，再执行一次屏障，最后向 `VMM_NOTIFY` 写队列号 0。队列有 8 个槽，本实验同时只允许一条请求在途。
+4. 运行下列命令。观察 `advanced()` 里记录的 `fence_idx`，写下两次屏障分别看到的索引。第一次应仍为旧值，第二次应已更新。
 
 ```bash
-make -j build fs LAB=1 CPUS=1 RAM_MB=16
-make run LAB=1 CPUS=1 RAM_MB=16
+python3 tools/labs/check.py 1 --level 2
 ```
 
-进入 xv6 Shell 后依次执行以下命令：
+#### 在模拟设备里观察屏障
+
+在 `tools/labs/exp1.c` 的 `vmm_fence` 中找到下面的采样语句。在它之前临时插入一条打印语句，记录屏障编号和当前索引。屏障编号从 0 开始，核对后撤掉打印，保留原采样。
+
+```c
+fprintf(stderr, "fence=%d idx=%u\n", fences, (unsigned)avail.idx);
+fence_idx[fences++] = avail.idx;
+```
+
+#### 用回绕检测发布顺序
+
+当 `avail.idx = 65535` 时，链头应放在槽 7，发布后 idx 变为 0。若先执行自增再计算槽位，设备会从哪个槽取到旧编号？在测试副本中把初值换成 8，说明为什么写入 ring 的值仍为 0。画出读盘和刷盘两条链，标出第一道屏障前必须写好的字段。记录读盘与写盘时数据项 flags 的差异，并用设备的视角说明原因。
+
+<!-- page -->
+
+#### 3.2.3　挑战任务　解析异常完成项
+
+打开 `xv6-user/virtblkd.c`。下面的等待循环把“还没有完成”和“已经完成但设备报告错误”分开处理。若把两者都当作等待，设备报告错误后，进程可能再也等不到下一次中断。
+
+```c
+while ((result = vmm_poll(&queue, request.op, bytes)) == VMM_PENDING) {
+  if (drv_wait_irq() < 0)
+    exit(5);
+}
+```
+
+1. 在 `vmm_poll` 中对 `used->idx` 取一次快照。若与 `q->seen` 相等，立即返回 `VMM_PENDING`，不要读取旧槽。否则先执行读屏障，再用旧 seen 模 8 定位完成项。
+2. 检查新索引是否恰好前进一步。C 的整数提升会把两个小整数相加的结果提升为 int，应把加一后的值转换为 uint16 再比较。若设备跳过一项或链头 id 不为 0，返回 `VMM_MALFORMED`，保留旧游标。
+3. 接受结构正确的完成项后推进 seen。结果字节 1 或 2 表示设备报错，返回 `VMM_IO_ERROR`。其他非零值属异常。状态为 0 时再核对设备写入的字节数，长度正确才返回 `VMM_IO_OK`。
+
+| 操作 | 旧 seen | 新 idx | id | len | 状态 | 判断 |
+| --- | --- | --- | --- | --- | --- | --- |
+| READ | 9 | 9 | — | — | — | 继续等待 |
+| READ | 9 | 10 | 0 | 1025 | 0 | 成功 |
+| READ | 9 | 10 | 0 | 1024 | 0 | 长度异常 |
+| WRITE | 65535 | 0 | 0 | 1 | 0 | 回绕成功 |
+| FLUSH | 9 | 10 | 0 | 1 | 1 | 设备报错 |
+| READ | 9 | 11 | 0 | 1025 | 0 | 索引异常 |
+
+**图 1-3　完成环的六组独立输入（读写长度为 1024 字节）**
+
+4. 运行三级自测。将图中第三行改为正确长度、错误链头，补一条 `CHECK` 验证拒收，并记录返回前后的 seen。若编译报错，先检查占位返回语句是否仍在新逻辑前面。
+
+```bash
+python3 tools/labs/check.py 1 --level 3
+```
+
+#### 中断恰好发生在睡眠之前
+
+查看 `kernel/blkdev.c` 中的 `blk_irq`。如果硬件在轮询返回 PENDING 之后、驱动进入等待之前发出中断，单独调用 wakeup 可能找不到等待者。对照以下两行，再到 `sys_drv_wait_irq` 中找出谁读取并清除这个标志。
+
+```c
+d->irq |= irq;
+wakeup(&d->irq);
+```
+
+画出中断早到与晚到两条路径，分别标注检查标志和睡眠时持有的锁。说明软件记录的中断位能否替代对完成项长度的核验。
+
+#### 思考与练习
+
+写出读盘、写盘和刷盘各自向内存写了哪些字节。若写盘返回成功，随后掉电，读回的数据是否一定为新值？结合两次 CPU 内存屏障和一次设备 FLUSH 各自约束的对象作答。
+
+<!-- page -->
+
+### 3.3　系统验收与结果分析
+
+#### 在 xv6 中跟踪一次写入
+
+1. 在宿主机仓库根目录编译并启动实验内核。使用独立练习目录，`make fs` 会生成实验磁盘。看到 xv6 提示符后才输入第二组命令。
+
+```bash
+make -j build fs platform=qemu LAB=1 CPUS=1 RAM_MB=16
+make run platform=qemu LAB=1 CPUS=1 RAM_MB=16
+```
 
 ```text
 drvtop
@@ -178,52 +194,72 @@ blkverify check 42
 drvtop
 ```
 
-预期可观测结果：
-- `drvtop` 显示 `DEV0` 与 `DEV1` 均为 `state=READY epoch=1`、`queued=0`、`quarantine=0`、`rejected=0`；
-- `blkverify` 依次输出 `BLKVERIFY_SEED OK`、`BLKVERIFY_WRITE value=42 OK`、`BLKVERIFY_CHECK value=42 OK`；
-- 在 F09 串口日志中，目标扇区注入一次性读错时输出 `FAT32_READ_ERROR sector=<lba> status=-1` 与 `BLKVERIFY_ERROR stage=read`，紧接着重读同一扇区成功且 `blkverify resources` 的进程/空闲页/忙缓存数保持不变；破坏 BPB 扇区冷启动后输出 `FAT32_MOUNT_FAILED` 并稳定停在诊断控制台。
-
-### 第四步　迁移与受控对照（Transfer & Ctrl-1）
-
-1. **权限与地址边界思考**：
-   - 指出内核在何处限定驱动进程的页表映射权限与系统调用白名单，并说明为何绝不应把 `data_pa` 等物理 DMA 地址暴露给普通应用程序。
-2. **执行 Ctrl-1 受控性能对照（用户态驱动 vs 同协议内核态现代驱动）**：
-   保持完全相同的 `CPUS=1`、`RAM_MB=16`、`seed=42`、队列深度 1、`cache=none` 与初始镜像，分别采集 128 次顺序与随机 `write + FLUSH + read` 样本并汇总图表：
+2. 抄下 DEV0 和 DEV1 的 state、epoch、queued、quarantine 和 rejected。正常空闲时两台设备都处于 READY，初代为 1，后三项为 0。依次找出 SEED、WRITE 和 CHECK 的 OK 行。用 Ctrl+A 再按 x 退出 QEMU。
+3. 同一次启动的读可能命中缓存。改用 F00 冷启动核对持久结果，接着运行 F09。在输出目录按 run_id 找到 `run.json`，进入各用例目录，按启动编号阅读 `serial-*.log`，再与 `events.jsonl` 对照。
 
 ```bash
-# 1. 采集用户态现代 VirtIO 驱动样本
-python3 tools/recovery/run.py --build --case F00 --cpus 1 --skip-usertests \
-  --bench-samples 128 --variant user --output recovery-runs/ctrl1
+python3 tools/recovery/run.py --build --case F00 --case F09 \
+  --cpus 1 --skip-usertests --output recovery-runs/exp1
+```
 
-# 2. 采集同协议内核态现代 VirtIO 驱动样本
-python3 tools/recovery/run.py --build --case F00 --cpus 1 --skip-usertests \
-  --bench-samples 128 --variant kernel --output recovery-runs/ctrl1
+#### 追踪用户驱动的四页映射
 
-# 3. 自动配对校验并生成 Ctrl-1.csv 与 Ctrl-1.svg
+在 `kernel/blkdev.c` 查找 `VMM_USER_BASE`。四个连续虚拟页依次映射 MMIO、描述符、完成环与数据页。回到 `xv6-user/virtblkd.c`，将虚拟指针和设备能看到的物理地址逐一配对。若提交后一直等待，优先复核 avail 的偏移和地址高字。
+
+#### 读错以后，缓存还可用吗
+
+以下摘自 [归档样例 92a25fb6280d](https://github.com/tjh25863/xv6-k210-recblk/tree/6d1a05fd34152589c3b8530b4f880e5214559034/docs/evidence/acceptance/92a25fb6280d/F09) 中 F09 的 `serial-02.log`。实验脚本自动选取写入值，手工输入的 42 只用于上面的交互练习。
+
+```text
+BLKVERIFY_RESOURCES procs=7 pages_free=2837 buffers_busy=0
+FAT32_READ_ERROR sector=4456 status=-1
+BLKVERIFY_ERROR stage=read
+BLKVERIFY_CHECK value=1373158607 OK
+BLKVERIFY_RESOURCES procs=7 pages_free=2837 buffers_busy=0
+```
+
+4. 第一读遇错，第二读成功。比较资源计数并在 `kernel/bio.c` 查找失败时释放缓存的路径。如果第二读仍失败，检查错误数据是否被标成有效。再读第三次启动的日志，确认损坏引导扇区时出现 `FAT32_MOUNT_FAILED`，系统停止挂载。
+5. 可另跑双核回归，保留完整 usertests 输出。读回失败时，先按启动编号确认写入值，再排查完成长度和刷盘链。
+
+```bash
+python3 tools/recovery/run.py --build --case F00 --cpus 2 --timeout 180
+```
+
+<!-- page -->
+
+### 3.4　对照实验　驱动位置怎样影响读写开销
+
+用户驱动与内核驱动共用 `virtio_split.h`。保持 CPU 数、种子、样本数和磁盘初态一致，分别选择 user 和 kernel。沿用 3.3 的两个基准镜像，只重建内核，避免改动磁盘内容。
+
+```bash
+for mode in user kernel; do
+  block=user
+  if [ "$mode" = kernel ]; then block=modern; fi
+  make build platform=qemu CPUS=1 LAB=1 BLOCK_MODE="$block" || break
+  python3 tools/recovery/run.py --case F00 --cpus 1 \
+    --skip-usertests --bench-samples 128 --variant "$mode" \
+    --output recovery-runs/ctrl1
+done
 python3 tools/recovery/bench_plot.py --group Ctrl-1 \
   --evidence recovery-runs/ctrl1 --output recovery-runs/ctrl1-report
 ```
 
-结合输出对比两者的 P50/P95/P99 延迟、墙钟吞吐量与 QEMU CPU 秒数，分析在同步落盘场景下驱动隔离的真实开销落在何处。
+1. 打开 `Ctrl-1.csv`，检查 coverage.json 的 matched_control 为 true，按相同 layout 配对，记录两边的 p50_us、p95_us、p99_us、wall_throughput_Bps 与 qemu_cpu_seconds。检查 `Ctrl-1.svg` 使用的是哪一列。
+2. 计算 P95 相对变化，写明分母。假设内核组为 80 微秒、用户组为 100 微秒，则增幅为 (100 - 80) / 80 = 25%。这是计算示例，报告使用本人的实测数据。
+3. 如果中位数接近而高分位差距较大，重复采集并记录宿主负载。结合 `drv_recv`、`drv_wait_irq` 和 `drv_complete` 分析可能的等待位置，仅凭总耗时能否确定某一次上下文切换的成本？
 
----
+## 四、　思考与练习
 
-## 5. 评分细则与提交清单
+1. 若用户驱动陷入死循环，内核还能调度其他进程吗？若设备仍持有 DMA 地址，结束驱动进程后能否立即把这些页分给其他进程？给出一条可能出错的执行顺序。
+2. 假设将设备换成不支持 FLUSH 的型号。指出当前协商在哪一步停止，并说明仅保留写后读测试会漏掉哪一类故障。
+3. 若允许两笔请求同时在途，能否仍把链头固定为 0？画出两个请求先后提交、逆序完成的环，标注每个缓冲区最早可复用的时刻。
 
-提交材料应包含：修改后的 `virtio_split.h`、预测时序图、F00/F09 自动验收日志（`run.json` 与串口日志）、手工 `drvtop` 记录以及 Ctrl-1 对照分析报告。
+## 五、　实验报告与评分
 
-| 评分项 | 分值 | 验收标准 |
-| --- | :---: | --- |
-| L1 设备协商与初始化 | 20 | `vmm_start` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L2 构造并发布请求 | 20 | `vmm_submit` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L3 解析异常完成项 | 20 | `vmm_poll` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| 系统验收 | 24 | F00 冷启动读回和 F09 读错与坏盘保护，提交运行清单及原始证据 |
-| 对照与迁移 | 16 | 完成 Ctrl-1，解释实测结果、限制与迁移方案 |
+提交 `kernel/include/virtio_split.h` 的修改及三级自测记录，附读写时序图、手工 `drvtop` 记录、F00 和 F09 的运行清单及串口日志。对照部分附 Ctrl-1 的 CSV、SVG 和分析，标明运行条件、预测与实测不符之处。
 
----
+- **分级实现 60 分。** 基础、进阶、挑战各 20 分，每级自测 12 分，分析或新增反例 8 分。
+- **系统验收 24 分。** 逐项给出运行结果、原始证据及其位置。
+- **对照与迁移 16 分。** 解读组间差异，说明限制并完成迁移设计。
 
-## 6. 与现有实验相比的完善性与创新点
-
-- **从 legacy 升级至现代 VirtIO 1.3 协议并移出内核态**：区别于传统 xv6 课程直接在内核中硬编码 legacy VirtIO 的做法，本实验要求学生掌握现代 v2 特性位高低字协商、显式 64 位物理地址与三段描述符链，同时通过内核启动包和 4 页最小映射真正完成驱动隔离。
-- **补齐读错传播与坏盘安全停机验证（F09）**：原版 xv6 假设磁盘永不出错，而本实验通过宿主机 NBD 对指定数据 LBA 注入单次 `EIO` 与损坏 BPB，直观验证块缓存解锁释放与文件系统防静默损坏边界。
-- **内置同传输协议内核态对照组（Ctrl-1）**：内核驱动 `virtio_modern.c` 与用户态驱动 `virtblkd.c` 共享同一 `virtio_split.h` 队列实现，剥离协议差异，使学生能用受控数据定量评估微内核驱动隔离的真实性能代价。
+文档许可　[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
