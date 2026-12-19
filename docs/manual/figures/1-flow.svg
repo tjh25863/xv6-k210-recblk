@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 186" width="760" height="186" role="img" aria-label="图 1-1 读请求的提交与返回路径">
+
+  <defs>
+    <style>
+      .t-zone  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 12px; font-weight: 700; fill: #111111; }
+      .t-node  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 13px; font-weight: 700; fill: #000000; }
+      .t-mono  { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 12.5px; font-weight: 700; fill: #000000; }
+      .t-sub   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.8px; fill: #444444; }
+      .t-sub-zh{ font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 10.8px; fill: #444444; }
+      .t-edge  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; fill: #111111; }
+      .t-edge-m{ font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.5px; fill: #111111; }
+      .t-em    { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; font-weight: 700; fill: #000000; }
+      .t-num   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.6 L 9 5 L 1 8.4 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-open" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2" fill="none" stroke="#333333" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="186" fill="#FFFFFF"/>
+
+  <!-- Top Row -->
+  <rect x="24" y="24" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="81" y="48" text-anchor="middle" class="t-node">应用进程</text>
+
+  <rect x="218" y="24" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="275" y="48" text-anchor="middle" class="t-node">内核代理</text>
+
+  <rect x="412" y="24" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="469" y="48" text-anchor="middle" class="t-node">用户驱动</text>
+
+  <rect x="614" y="24" width="122" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="675" y="48" text-anchor="middle" class="t-node">块设备</text>
+
+  <!-- Bottom Row -->
+  <rect x="614" y="122" width="122" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="675" y="146" text-anchor="middle" class="t-node">完成环</text>
+
+  <rect x="412" y="122" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="469" y="146" text-anchor="middle" class="t-node">用户驱动</text>
+
+  <rect x="218" y="122" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="275" y="146" text-anchor="middle" class="t-node">内核代理</text>
+
+  <rect x="24" y="122" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#000000" stroke-width="1.8"/>
+  <text x="81" y="146" text-anchor="middle" class="t-node">应用进程</text>
+
+  <!-- Arrows -->
+  <line x1="138" y1="43" x2="216" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="177" y="35" text-anchor="middle" class="t-edge">读块</text>
+
+  <line x1="332" y1="43" x2="410" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="371" y="35" text-anchor="middle" class="t-edge">取请求</text>
+
+  <line x1="526" y1="43" x2="612" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="569" y="35" text-anchor="middle" class="t-edge">通知</text>
+
+  <line x1="675" y1="62" x2="675" y2="120" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="706" y="95" text-anchor="middle" class="t-edge">写回</text>
+
+  <path d="M 636 62 L 636 92 L 469 92 L 469 120" fill="none" stroke="#555555" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <rect x="520" y="84" width="66" height="15" fill="#FFFFFF"/>
+  <text x="553" y="95" text-anchor="middle" class="t-sub-zh">PLIC 中断</text>
+
+  <line x1="614" y1="141" x2="528" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="571" y="133" text-anchor="middle" class="t-edge">检查</text>
+
+  <line x1="412" y1="141" x2="334" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="373" y="133" text-anchor="middle" class="t-edge">交回执</text>
+
+  <line x1="218" y1="141" x2="140" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="179" y="133" text-anchor="middle" class="t-edge">唤醒</text>
+</svg>

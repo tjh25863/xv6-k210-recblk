@@ -1,16 +1,20 @@
 # 题目版试做与复原验证记录
 
-文档采用 CC BY-SA 4.0。本文记录三套题目版分支在 QEMU 自动化环境下的独立复现、定位与复原验证结果，用于检验题目骨架的失败现象可复现性与排查引导有效性。
+本文记录三套题目分支的初始失败现象、复原验证方式以及前期双核集成过程中的典型问题排查记录，用于检验题目骨架的可复现性与指导书排查线索的有效性。
 
-| 题目版 | 初始现象 | 复原后检查 | 排查起点 |
-| --- | --- | --- | --- |
-| `student-exp1` | 特性协商缺口使两设备启动重试达到预算，FAT32 进入挂载失败诊断。已确认复位的 DMA 页释放。 [独立运行](evidence/teaching/09ab04f719dc/run.json) | 将协商答案应用到独立副本后，单核 F00 定向回归和 F09 通过。 | `FEATURES_OK`、`VMM_F_VERSION1`、`VMM_F_FLUSH` 与设备状态读回。 |
-| `student-exp2` | 双核未完成 TLB 代次确认时，F01 进入 `UNAVAILABLE`，3 页 DMA 保持隔离。 [独立运行](evidence/teaching/81f43e220c77/run.json) | 恢复同步确认后，双核 F01 通过。 | 宿主日志应同时看到 `GUEST_TLB_MASK` 与 `GUEST_TLB_ACK`，仅见撤销不足以回收。 |
-| `student-exp3` | F05 服务重启后的同键追加得到新回执，自动脚本报 `service restart changed the committed receipt`。 [独立运行](evidence/teaching/84cfa1375084/run.json) | 参考答案的 F05 验证服务重启和客体冷启动后都返回原回执，离线镜像仅一条。 | 先确认 `find_key` 比较完整 OpKey，再比较负载与核对镜像。 |
+## 题目分支验证概览
 
-## 集成时遇到的问题
+三套题目分支分别对应三级宿主自测（`tools/labs/check.py`）与双核 QEMU 系统验收（`tools/recovery/run.py`）：
 
-- 先以单核确立驱动和宿主门控路径，再加入双核。旧 RustSBI 的 MSoft 兼容性问题会表现为 TLB 确认超时，核对 `mask`、`ipi`、`timer` 和隔离页数。
-- 串口并发写入曾破坏 JSON 行。通过共享内核输出锁和用户态缓冲写入把日志写成完整记录，再以捕获顺序断言因果。
-- 冷读失败可以来自目录名解码。大小写标记与长文件名终止符都应按 FAT32 格式检查，并在冷启动重新读取。
-- 上游 `validatetest` 曾把重新链接后位于页边界的有效路径 `echo` 当成坏指针。现用进程末端及边界外地址作断言，完整用户测试通过。 [干净环境验收](evidence/acceptance/92a25fb6280d/run.json)
+| 题目分支 | 挖空文件 | 初始自测与系统现象 | 复原后验证 | 关键排查线索 |
+| --- | --- | --- | --- | --- |
+| `student-exp1` | `kernel/include/virtio_split.h` | 宿主 L1 在 `vmm_start` 处失败；直接启动 QEMU 时两设备特性协商失败并耗尽重试预算，FAT32 拒绝挂载。 [归档记录](evidence/teaching/09ab04f719dc/run.json) | 补全三级实现后，Exp1 三级宿主自测、F00 回归与 F09 读错/坏 BPB 用例全部通过。 | 核对 `FEATURES_OK` 读回、高低特性字选择、`avail.idx` 屏障顺序及 `used->idx` 回绕校验。 |
+| `student-exp2` | `kernel/include/blk_recovery.h` | 宿主 L1 在 `valid_completion` 处失败；直接启动 QEMU 时设备启动探测回执被拒收。若仅缺失跨核 TLB 代次确认，双核 F01 会进入 `UNAVAILABLE` 并永久隔离 3 页 DMA。 [归档记录](evidence/teaching/81f43e220c77/run.json) | 补全三级实现后，Exp2 三级宿主自测、F01–F03、F06–F07 与 F08 30 轮双核恢复全部通过。 | 核对 64 位 `request_id` 全宽比较、`GUEST_TLB_MASK`/`GUEST_TLB_ACK` 双核掩码与重放写副本来源。 |
+| `student-exp3` | `xv6-user/recfsd.c` | 宿主 L1 在 `find_key` 处失败；直接启动 QEMU 时恢复扫描失败并转只读。若仅缺失去重逻辑，F05 重启同键重试会生成新回执。 [归档记录](evidence/teaching/84cfa1375084/run.json) | 补全三级实现后，Exp3 三级宿主自测、F04/F05 冷启动重试与 `imagecheck.py` 离线校验全部通过。 | 核对 `OpKey` 全量比对、CRC32 碰撞下的逐字节 `memcmp`、双 `FLUSH` 屏障与断链扫描。 |
+
+## 系统集成中的典型排查记录
+
+- **先单核验证、再双核排错**：旧版 RustSBI 在处理一次 M-mode 软件中断后会屏蔽后续 MSoft，单独依赖 SBI IPI 易导致远核 TLB 确认超时；通过结合定时器轮询确认并在日志中区分 `ipi` 与 `timer` 掩码，使双核确认稳定收敛。
+- **串口并发日志串行化**：双核并发打印曾导致 JSON 事件行交错截断；通过统一内核输出锁与用户态整行缓冲写出，保证宿主机按捕获顺序解析完整 `[EVT]` 记录。
+- **FAT32 冷启动目录名解码**：冷启动重读失败曾暴露长/短目录项大小写标记与终止符处理细节，修正后冷读校验稳定一致。
+- **上游 `validatetest` 页边界适配**：重链接后用户程序路径 `echo` 恰好位于页边界，原测例将其误判为非法指针；改为使用进程逻辑地址空间之外的无效地址进行断言后，完整 `usertests` 稳定通过。 [双核验收清单](evidence/acceptance/92a25fb6280d/run.json)

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 186" width="760" height="186" role="img" aria-label="图 2-1 正常热恢复状态路径">
+
+  <defs>
+    <style>
+      .t-zone  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 12px; font-weight: 700; fill: #111111; }
+      .t-node  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 13px; font-weight: 700; fill: #000000; }
+      .t-mono  { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 12.5px; font-weight: 700; fill: #000000; }
+      .t-sub   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.8px; fill: #444444; }
+      .t-sub-zh{ font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 10.8px; fill: #444444; }
+      .t-edge  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; fill: #111111; }
+      .t-edge-m{ font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.5px; fill: #111111; }
+      .t-em    { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; font-weight: 700; fill: #000000; }
+      .t-num   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.6 L 9 5 L 1 8.4 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-open" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2" fill="none" stroke="#333333" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="186" fill="#FFFFFF"/>
+
+  <rect x="24" y="24" width="108" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="78" y="48" text-anchor="middle" class="t-mono">INIT</text>
+
+  <rect x="210" y="24" width="114" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="267" y="48" text-anchor="middle" class="t-mono">READY</text>
+
+  <rect x="404" y="24" width="124" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="466" y="48" text-anchor="middle" class="t-mono">FREEZING</text>
+
+  <rect x="606" y="24" width="130" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="671" y="48" text-anchor="middle" class="t-mono">REVOKING</text>
+
+  <rect x="606" y="122" width="130" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="671" y="146" text-anchor="middle" class="t-mono">RESETTING</text>
+
+  <rect x="404" y="122" width="124" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="466" y="146" text-anchor="middle" class="t-mono">STARTING</text>
+
+  <rect x="206" y="122" width="122" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="267" y="146" text-anchor="middle" class="t-mono">REPLAYING</text>
+
+  <rect x="24" y="122" width="108" height="38" rx="19" fill="#FFFFFF" stroke="#000000" stroke-width="1.8"/>
+  <text x="78" y="146" text-anchor="middle" class="t-mono">READY</text>
+
+  <line x1="132" y1="43" x2="208" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="170" y="35" text-anchor="middle" class="t-edge">启动</text>
+
+  <line x1="324" y1="43" x2="402" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="363" y="35" text-anchor="middle" class="t-edge">故障</text>
+
+  <line x1="528" y1="43" x2="604" y2="43" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="566" y="35" text-anchor="middle" class="t-edge">撤映射</text>
+
+  <line x1="671" y1="62" x2="671" y2="120" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="634" y="95" text-anchor="middle" class="t-edge">TLB 确认</text>
+
+  <line x1="606" y1="141" x2="530" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="568" y="133" text-anchor="middle" class="t-edge">复位确认</text>
+
+  <line x1="404" y1="141" x2="330" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="367" y="133" text-anchor="middle" class="t-edge">有旧请求</text>
+
+  <line x1="206" y1="141" x2="134" y2="141" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="170" y="133" text-anchor="middle" class="t-edge">完成</text>
+</svg>

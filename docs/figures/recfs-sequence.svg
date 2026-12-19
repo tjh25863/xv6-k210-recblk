@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 480" width="880" height="480" role="img" aria-label="RecFS 两阶段提交时序图">
+
+  <defs>
+    <style>
+      .t-zone  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 12px; font-weight: 700; fill: #111111; }
+      .t-node  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 13px; font-weight: 700; fill: #000000; }
+      .t-mono  { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 12.5px; font-weight: 700; fill: #000000; }
+      .t-sub   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.8px; fill: #444444; }
+      .t-sub-zh{ font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 10.8px; fill: #444444; }
+      .t-edge  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; fill: #111111; }
+      .t-edge-m{ font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.5px; fill: #111111; }
+      .t-em    { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; font-weight: 700; fill: #000000; }
+      .t-num   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.6 L 9 5 L 1 8.4 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-open" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2" fill="none" stroke="#333333" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="880" height="480" fill="#FFFFFF"/>
+
+  <!-- Participants: centers at 104, 328, 552, 776 (gap = 224) -->
+  <rect x="34" y="18" width="140" height="38" rx="4" fill="#F5F6F7" stroke="#111111" stroke-width="1.3"/>
+  <text x="104" y="35" text-anchor="middle" class="t-node">客户端</text>
+  <text x="104" y="49" text-anchor="middle" class="t-sub">recfsctl</text>
+
+  <rect x="258" y="18" width="140" height="38" rx="4" fill="#F5F6F7" stroke="#111111" stroke-width="1.3"/>
+  <text x="328" y="35" text-anchor="middle" class="t-node">内核邮箱</text>
+  <text x="328" y="49" text-anchor="middle" class="t-sub">recfsipc</text>
+
+  <rect x="482" y="18" width="140" height="38" rx="4" fill="#F5F6F7" stroke="#111111" stroke-width="1.3"/>
+  <text x="552" y="35" text-anchor="middle" class="t-node">服务端</text>
+  <text x="552" y="49" text-anchor="middle" class="t-sub">recfsd</text>
+
+  <rect x="706" y="18" width="140" height="38" rx="4" fill="#F5F6F7" stroke="#111111" stroke-width="1.3"/>
+  <text x="776" y="35" text-anchor="middle" class="t-node">辅助盘 dev1</text>
+  <text x="776" y="49" text-anchor="middle" class="t-sub">VirtIO / NBD</text>
+
+  <!-- Lifelines -->
+  <line x1="104" y1="56" x2="104" y2="458" stroke="#666666" stroke-width="1.1" stroke-dasharray="4 4"/>
+  <line x1="328" y1="56" x2="328" y2="458" stroke="#666666" stroke-width="1.1" stroke-dasharray="4 4"/>
+  <line x1="552" y1="56" x2="552" y2="458" stroke="#666666" stroke-width="1.1" stroke-dasharray="4 4"/>
+  <line x1="776" y1="56" x2="776" y2="458" stroke="#666666" stroke-width="1.1" stroke-dasharray="4 4"/>
+
+  <!-- Activations -->
+  <rect x="323" y="84" width="10" height="352" fill="#EAECEF" stroke="#333333" stroke-width="1"/>
+  <rect x="547" y="114" width="10" height="292" fill="#EAECEF" stroke="#333333" stroke-width="1"/>
+
+  <!-- Step 1 -->
+  <line x1="104" y1="90" x2="321" y2="90" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="122" cy="79" r="7.5" fill="#111111"/><text x="122" y="82.5" text-anchor="middle" class="t-num">1</text>
+  <text x="135" y="83" class="t-edge-m">CALL (OpKey, payload)</text>
+
+  <!-- Step 2 -->
+  <line x1="333" y1="120" x2="545" y2="120" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="352" cy="109" r="7.5" fill="#111111"/><text x="352" y="112.5" text-anchor="middle" class="t-num">2</text>
+  <text x="365" y="113" class="t-edge-m">RECEIVE</text>
+
+  <!-- Step 3 -->
+  <path d="M 557 138 L 588 138 L 588 158 L 559 158" fill="none" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+  <rect x="595" y="139" width="166" height="18" fill="#FFFFFF"/>
+  <circle cx="605" cy="148" r="7.5" fill="#111111"/><text x="605" y="151.5" text-anchor="middle" class="t-num">3</text>
+  <text x="618" y="152" class="t-edge-m">find_key 未命中</text>
+
+  <!-- Step 4 -->
+  <line x1="557" y1="186" x2="774" y2="186" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="574" cy="175" r="7.5" fill="#111111"/><text x="574" y="178.5" text-anchor="middle" class="t-num">4</text>
+  <text x="587" y="179" class="t-edge-m">WRITE Prepare</text>
+
+  <!-- Step 5 -->
+  <line x1="557" y1="216" x2="774" y2="216" stroke="#111111" stroke-width="1.6" marker-end="url(#arr)"/>
+  <circle cx="574" cy="205" r="7.5" fill="#111111"/><text x="574" y="208.5" text-anchor="middle" class="t-num">5</text>
+  <text x="587" y="209" class="t-edge-m">FLUSH #1 (fsync)</text>
+
+  <!-- F04 Boundary -->
+  <rect x="492" y="230" width="354" height="26" rx="3" fill="#F5F5F5" stroke="#111111" stroke-width="1.1" stroke-dasharray="4 3"/>
+  <text x="669" y="247" text-anchor="middle" class="t-em">F04 边界：仅留未提交尾槽，重启后忽略</text>
+
+  <!-- Step 6 -->
+  <line x1="557" y1="282" x2="774" y2="282" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="574" cy="271" r="7.5" fill="#111111"/><text x="574" y="274.5" text-anchor="middle" class="t-num">6</text>
+  <text x="587" y="275" class="t-edge-m">WRITE Commit (prepare_crc)</text>
+
+  <!-- Step 7 -->
+  <line x1="557" y1="312" x2="774" y2="312" stroke="#111111" stroke-width="1.6" marker-end="url(#arr)"/>
+  <circle cx="574" cy="301" r="7.5" fill="#111111"/><text x="574" y="304.5" text-anchor="middle" class="t-num">7</text>
+  <text x="587" y="305" class="t-edge-m">FLUSH #2 (提交生效)</text>
+
+  <!-- F05 Boundary -->
+  <rect x="492" y="326" width="354" height="26" rx="3" fill="#EBEBEB" stroke="#000000" stroke-width="1.3"/>
+  <text x="669" y="343" text-anchor="middle" class="t-em">F05 边界：已持久化，同键重试返回原回执</text>
+
+  <!-- Step 8 -->
+  <path d="M 557 368 L 588 368 L 588 386 L 559 386" fill="none" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+  <rect x="595" y="368" width="160" height="18" fill="#FFFFFF"/>
+  <circle cx="605" cy="377" r="7.5" fill="#111111"/><text x="605" y="380.5" text-anchor="middle" class="t-num">8</text>
+  <text x="618" y="381" class="t-edge-m">remember() 登记</text>
+
+  <!-- Step 9 -->
+  <line x1="547" y1="406" x2="335" y2="406" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="352" cy="395" r="7.5" fill="#111111"/><text x="352" y="398.5" text-anchor="middle" class="t-num">9</text>
+  <text x="365" y="399" class="t-edge-m">REPLY (off/len/txn/crc)</text>
+
+  <!-- Step 10 -->
+  <line x1="323" y1="436" x2="106" y2="436" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <circle cx="122" cy="425" r="7.5" fill="#111111"/><text x="122" y="428.5" text-anchor="middle" class="t-num">10</text>
+  <text x="135" y="429" class="t-edge-m">[RECFS_RECEIPT]</text>
+</svg>

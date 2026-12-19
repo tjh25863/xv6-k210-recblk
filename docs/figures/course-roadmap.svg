@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 206" width="880" height="206" role="img" aria-label="三阶递进实验路线图">
+
+  <defs>
+    <style>
+      .t-zone  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 12px; font-weight: 700; fill: #111111; }
+      .t-node  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 13px; font-weight: 700; fill: #000000; }
+      .t-mono  { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 12.5px; font-weight: 700; fill: #000000; }
+      .t-sub   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.8px; fill: #444444; }
+      .t-sub-zh{ font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 10.8px; fill: #444444; }
+      .t-edge  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; fill: #111111; }
+      .t-edge-m{ font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.5px; fill: #111111; }
+      .t-em    { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; font-weight: 700; fill: #000000; }
+      .t-num   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.6 L 9 5 L 1 8.4 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-open" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2" fill="none" stroke="#333333" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="880" height="206" fill="#FFFFFF"/>
+
+  <!-- Card 1 -->
+  <rect x="18" y="20" width="244" height="166" rx="5" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <rect x="18" y="20" width="244" height="34" rx="5" fill="#EFEFEF" stroke="#111111" stroke-width="1.4"/>
+  <text x="140" y="42" text-anchor="middle" class="t-node">实验一 · 用户态 VirtIO 驱动</text>
+  <text x="34" y="76" class="t-sub">virtio_split.h</text>
+  <text x="34" y="100" class="t-edge">• 现代特性协商与队列初始化</text>
+  <text x="34" y="122" class="t-edge">• 描述符链与内存屏障</text>
+  <text x="34" y="144" class="t-edge">• 异常完成项与回绕校验</text>
+  <line x1="30" y1="158" x2="250" y2="158" stroke="#CCCCCC" stroke-width="1"/>
+  <text x="140" y="176" text-anchor="middle" class="t-sub">F00 / F09 · Ctrl-1</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="262" y1="103" x2="316" y2="103" stroke="#111111" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="289" y="94" text-anchor="middle" class="t-sub-zh">崩溃超时</text>
+
+  <!-- Card 2 -->
+  <rect x="318" y="20" width="244" height="166" rx="5" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <rect x="318" y="20" width="244" height="34" rx="5" fill="#EFEFEF" stroke="#111111" stroke-width="1.4"/>
+  <text x="440" y="42" text-anchor="middle" class="t-node">实验二 · 崩溃隔离与重放</text>
+  <text x="334" y="76" class="t-sub">blk_recovery.h</text>
+  <text x="334" y="100" class="t-edge">• 过期与伪造回执过滤</text>
+  <text x="334" y="122" class="t-edge">• SMP 跨核 TLB 确认</text>
+  <text x="334" y="144" class="t-edge">• 设备复位与在途重放</text>
+  <line x1="330" y1="158" x2="550" y2="158" stroke="#CCCCCC" stroke-width="1"/>
+  <text x="440" y="176" text-anchor="middle" class="t-sub">F01–F03 / F06–F08 · Ctrl-2</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="562" y1="103" x2="616" y2="103" stroke="#111111" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="589" y="94" text-anchor="middle" class="t-sub-zh">回复丢失</text>
+
+  <!-- Card 3 -->
+  <rect x="618" y="20" width="244" height="166" rx="5" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <rect x="618" y="20" width="244" height="34" rx="5" fill="#EFEFEF" stroke="#111111" stroke-width="1.4"/>
+  <text x="740" y="42" text-anchor="middle" class="t-node">实验三 · 持久回执服务</text>
+  <text x="634" y="76" class="t-sub">recfsd.c</text>
+  <text x="634" y="100" class="t-edge">• OpKey 全宽去重与冲突检测</text>
+  <text x="634" y="122" class="t-edge">• Prepare / Commit 双刷盘</text>
+  <text x="634" y="144" class="t-edge">• 冷启动恢复与断链拒绝</text>
+  <line x1="630" y1="158" x2="850" y2="158" stroke="#CCCCCC" stroke-width="1"/>
+  <text x="740" y="176" text-anchor="middle" class="t-sub">F04 / F05 · Ctrl-3</text>
+</svg>

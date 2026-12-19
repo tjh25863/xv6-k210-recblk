@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 192" width="760" height="192" role="img" aria-label="图 3-1 两阶段持久化流程与崩溃边界">
+
+  <defs>
+    <style>
+      .t-zone  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 12px; font-weight: 700; fill: #111111; }
+      .t-node  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 13px; font-weight: 700; fill: #000000; }
+      .t-mono  { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 12.5px; font-weight: 700; fill: #000000; }
+      .t-sub   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.8px; fill: #444444; }
+      .t-sub-zh{ font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 10.8px; fill: #444444; }
+      .t-edge  { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; fill: #111111; }
+      .t-edge-m{ font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 10.5px; fill: #111111; }
+      .t-em    { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'SimHei', sans-serif; font-size: 11px; font-weight: 700; fill: #000000; }
+      .t-num   { font-family: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 9.8px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.6 L 9 5 L 1 8.4 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-open" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.8 L 8.8 5 L 1.5 8.2" fill="none" stroke="#333333" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="192" fill="#FFFFFF"/>
+
+  <!-- Top Row -->
+  <rect x="34" y="28" width="136" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="102" y="52" text-anchor="middle" class="t-node">写 Prepare</text>
+
+  <rect x="266" y="28" width="136" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="334" y="52" text-anchor="middle" class="t-node">首次刷盘</text>
+
+  <rect x="558" y="28" width="152" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="634" y="52" text-anchor="middle" class="t-node">写 Commit</text>
+
+  <!-- F04 Marker -->
+  <line x1="402" y1="47" x2="556" y2="47" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="479" y1="22" x2="479" y2="74" stroke="#111111" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <rect x="448" y="10" width="62" height="17" rx="3" fill="#FFFFFF" stroke="#111111" stroke-width="1"/>
+  <text x="479" y="22" text-anchor="middle" class="t-em" style="font-size:10.5px;">F04 边界</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="170" y1="47" x2="264" y2="47" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="217" y="39" text-anchor="middle" class="t-edge">落盘</text>
+
+  <!-- Vertical Turn -->
+  <line x1="634" y1="66" x2="634" y2="122" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="664" y="98" text-anchor="middle" class="t-edge">提交</text>
+
+  <!-- Bottom Row -->
+  <rect x="558" y="124" width="152" height="38" rx="19" fill="#F2F3F5" stroke="#111111" stroke-width="1.4"/>
+  <text x="634" y="148" text-anchor="middle" class="t-node">再次刷盘</text>
+
+  <rect x="266" y="124" width="136" height="38" rx="19" fill="#FFFFFF" stroke="#111111" stroke-width="1.4"/>
+  <text x="334" y="148" text-anchor="middle" class="t-node">登记回执</text>
+
+  <rect x="34" y="124" width="136" height="38" rx="19" fill="#FFFFFF" stroke="#000000" stroke-width="1.8"/>
+  <text x="102" y="148" text-anchor="middle" class="t-node">客户端</text>
+
+  <!-- F05 Marker -->
+  <line x1="558" y1="143" x2="404" y2="143" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="479" y1="118" x2="479" y2="170" stroke="#111111" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <rect x="448" y="168" width="62" height="17" rx="3" fill="#EFEFEF" stroke="#000000" stroke-width="1.2"/>
+  <text x="479" y="180" text-anchor="middle" class="t-em" style="font-size:10.5px;">F05 边界</text>
+
+  <!-- Arrow Bottom Left -->
+  <line x1="266" y1="143" x2="172" y2="143" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="219" y="135" text-anchor="middle" class="t-edge">回复</text>
+</svg>
