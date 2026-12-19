@@ -1,3 +1,5 @@
+// virtio_modern.c —— 内核态现代 VirtIO-MMIO v2 参考块驱动（用于 Ctrl-1 隔离开销对照）
+// 采用与用户态 virtblkd 完全相同的现代传输、split virtqueue 与深度 1 串行策略。
 // Kernel-resident VirtIO-MMIO control with the same split queue as virtblkd.
 #include "include/types.h"
 #include "include/memlayout.h"
@@ -6,13 +8,15 @@
 #include "include/string.h"
 #include "include/virtio_split.h"
 
-#define MMIO VIRTIO0_V
-#define RESET_TICKS 1000000
+#define MMIO VIRTIO0_V       // 主磁盘 VIRTIO0 的内核态虚拟映射地址
+#define RESET_TICKS 1000000  // 启动阶段硬件复位确认轮询超时上限
 
+// 三个 4KB 页对齐静态 DMA 缓冲（内核直接映射段中虚拟地址即物理地址）
 static _Alignas(PGSIZE) uint8 desc_page[PGSIZE];
 static _Alignas(PGSIZE) uint8 used_page[PGSIZE];
 static _Alignas(PGSIZE) uint8 data_page[PGSIZE];
 
+// 现代 VirtIO 队列描述符上下文
 static struct vmm_queue queue = {
   .base = MMIO,
   .desc = (void *)desc_page,
@@ -25,17 +29,19 @@ static struct vmm_queue queue = {
   .data_pa = (uint64)data_page,
 };
 
+// 内核参考驱动的串行化状态与在途请求上下文
 static struct {
   struct spinlock lock;
-  uint64 capacity;
-  uint request_op;
-  uint bytes;
-  int ready;
-  int busy;
-  int pending;
-  int result;
+  uint64 capacity;  // 设备容量（扇区数）
+  uint request_op;  // 当前在途操作类型
+  uint bytes;       // 当前在途请求字节数
+  int ready;        // 设备是否就绪可用
+  int busy;         // 串行占用标记（同一时刻最多一笔请求）
+  int pending;      // 1 表示正在等待中断完成
+  int result;       // 中断回写的完成状态码
 } disk;
 
+// 复位并初始化 VIRTIO0 现代块设备，读取容量并确认未置 NEEDS_RESET
 static int
 setup(void)
 {
@@ -43,6 +49,7 @@ setup(void)
       vmm_read(MMIO, VMM_VERSION) != 2 || vmm_read(MMIO, VMM_DEVICE) != 2)
     return -1;
 
+  // 写 0 触发硬件复位并轮询读回 0 确认设备归位
   vmm_write(MMIO, VMM_STATUS, 0);
   vmm_fence();
   uint64 reset_start = r_time();
@@ -57,6 +64,7 @@ setup(void)
   return disk.capacity && !(vmm_read(MMIO, VMM_STATUS) & VMM_NEEDS_RESET) ? 0 : -1;
 }
 
+// 初始化内核参考现代 VirtIO 块驱动
 void
 virtio_modern_init(void)
 {
@@ -66,9 +74,11 @@ virtio_modern_init(void)
     printf("virtio-modern: device setup failed\n");
 }
 
+// 同步提交一笔块 I/O（READ / WRITE / FLUSH）并阻塞至中断完成
 int
 virtio_modern_io(uint op, uint64 lba, uint sectors, void *buf)
 {
+  // 参数合法性及单次最大扇区数校验
   if (op == BLK_OP_FLUSH) {
     if (lba || sectors)
       return BLK_RES_DENIED;
@@ -89,6 +99,7 @@ virtio_modern_io(uint op, uint64 lba, uint sectors, void *buf)
     return BLK_RES_DENIED;
   }
 
+  // 拷贝写负载到静态 DMA 页，提交描述符并睡眠等待完成中断
   disk.busy = 1;
   uint bytes = sectors * BLK_SECTOR_SIZE;
   if (op == BLK_OP_WRITE)
@@ -100,6 +111,7 @@ virtio_modern_io(uint op, uint64 lba, uint sectors, void *buf)
   while (disk.pending)
     sleep(&disk.pending, &disk.lock);
 
+  // 读成功时再把 DMA 页数据回拷到上层缓冲区，最后释放串行占用
   int result = disk.result;
   if (result == BLK_RES_OK && op == BLK_OP_READ)
     memmove(buf, data_page, bytes);
@@ -109,6 +121,7 @@ virtio_modern_io(uint op, uint64 lba, uint sectors, void *buf)
   return result;
 }
 
+// VIRTIO0 中断处理函数：确认硬件中断、轮询 used 环并唤醒等待请求的内核线程
 void
 virtio_modern_irq(void)
 {
@@ -124,6 +137,7 @@ virtio_modern_irq(void)
       return;
     }
     if (completion == VMM_MALFORMED) {
+      // 畸形完成意味着 DMA 状态不可信，直接停用本驱动避免继续污染内存
       // DMA ownership may be uncertain. Retain the reserved pages for this boot.
       disk.ready = 0;
     }

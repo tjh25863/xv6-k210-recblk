@@ -63,9 +63,9 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct dirent *cwd;          // Current directory
   char name[16];               // Process name (debugging)
-  uint caps;
-  int blk_dev;
-  uint32 blk_epoch;
+  uint caps;        // RecBlk 能力位掩码（CAP_BOOT_BUNDLE / CAP_DRV_MGR / CAP_BLK_DRV / CAP_RAW_VOL）
+  int blk_dev;      // 若为块驱动进程，记录其绑定的设备号（否则为 -1）
+  uint32 blk_epoch; // 若为块驱动进程，记录内核颁发的唯一有效代际号
   int tmask;                    // trace mask
 };
 
@@ -86,8 +86,10 @@ void            sched(void);
 void            setproc(struct proc*);
 void            sleep(void*, struct spinlock*);
 void            userinit(void);
+// 从内核只读启动包装载并拉起常驻/可重启用户态服务进程（支持自定义页表映射回调）
 int             proc_boot_spawn(int kind, int arg, uint caps,
                                 int (*setup)(struct proc *, void *), void *ctx);
+// 阻塞回收指定 PID 的已退出启动包进程，确保资源归零后再拉起新一代实例
 int             proc_boot_reap(int pid);
 int             wait(uint64);
 void            wakeup(void*);

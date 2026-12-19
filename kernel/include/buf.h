@@ -18,10 +18,10 @@ struct buf {
 };
 
 void            binit(void);
-struct buf*     bread(uint, uint);
+struct buf*     bread(uint, uint); // 读扇区失败返回 NULL 且不发布无效缓存
 void            brelse(struct buf*);
-int             bwrite(struct buf*);
+int             bwrite(struct buf*); // 写扇区返回错误码，失败时清除 valid 位
 
-uint            bcache_busy(void);
+uint            bcache_busy(void); // 查询当前被引用（refcnt > 0）的活跃缓冲块数
 
 #endif

@@ -11,6 +11,7 @@ import uuid
 import zlib
 from pathlib import Path
 
+# RecFS v1 盘面常量，与 xv6-user/recfs_disk.h 保持逐字节一致（小端序、512B 扇区、末尾 4B CRC32）。
 SECTOR_SIZE = 512
 VERSION = 1
 SUPER_MAGIC = 0x52454346
@@ -21,8 +22,8 @@ MAX_SLOTS = 1024
 DEFAULT_SLOTS = 128
 MAX_PAYLOAD = 452
 CRC_OFFSET = 508
-SUPER_HEADER = struct.Struct("<II16sQI")
-RECORD_HEADER = struct.Struct("<IIQQQQQII")
+SUPER_HEADER = struct.Struct("<II16sQI")       # magic, version, uuid[16], log_start, log_cap
+RECORD_HEADER = struct.Struct("<IIQQQQQII")    # magic, version, txn, client, session, seq, offset, length, crc_ref
 U32 = struct.Struct("<I")
 ZERO_SECTOR = bytes(SECTOR_SIZE)
 
@@ -31,18 +32,22 @@ class ImageError(ValueError):
     """A raw image is malformed or differs from the expected contents."""
 
 
+# 计算无符号 32 位 IEEE CRC32。
 def crc32(block):
     return zlib.crc32(block) & 0xFFFFFFFF
 
 
+# 为前 508 字节主体追加小端 CRC32，组成完整 512 字节扇区。
 def with_checksum(body):
     return body + U32.pack(crc32(body))
 
 
+# 校验单个 512 字节扇区末尾 4 字节 CRC32 是否与前 508 字节匹配。
 def valid_checksum(block):
     return U32.unpack_from(block, CRC_OFFSET)[0] == crc32(block[:CRC_OFFSET])
 
 
+# 按扇区号精确读取 512 字节，读不足则抛出 ImageError。
 def read_sector(stream, number):
     stream.seek(number * SECTOR_SIZE)
     data = stream.read(SECTOR_SIZE)
@@ -51,6 +56,7 @@ def read_sector(stream, number):
     return data
 
 
+# 创建全新的空 RecFS 原始镜像：独占打开（"xb" 防覆写）、写入带 CRC32 的超块、零扩展日志区并 fsync。
 def init_image(path, slots=DEFAULT_SLOTS, volume_uuid=None):
     if not 1 <= slots <= MAX_SLOTS:
         raise ImageError(f"slot count must be between 1 and {MAX_SLOTS}")
@@ -67,6 +73,7 @@ def init_image(path, slots=DEFAULT_SLOTS, volume_uuid=None):
     return {"log_slots": slots, "uuid": str(volume_uuid)}
 
 
+# 解析并校验单个 Prepare 扇区：核对魔数、版本、扇区 CRC、连续 txn/offset、非零 OpKey 与载荷 CRC。
 def parse_prepare(block, slot, expected_offset):
     magic, version, txn, client, session, seq, offset, length, payload_crc = (
         RECORD_HEADER.unpack_from(block)
@@ -90,6 +97,7 @@ def parse_prepare(block, slot, expected_offset):
     }, payload
 
 
+# 校验单个 Commit 扇区并与配对的 Prepare 扇区做元数据及 prepare_crc 交叉核对。
 def validate_commit(block, prepare, receipt, slot):
     magic, version, txn, client, session, seq, offset, length, reference_crc = (
         RECORD_HEADER.unpack_from(block)
@@ -106,6 +114,8 @@ def validate_commit(block, prepare, receipt, slot):
         raise ImageError(f"commit does not refer to its prepare at slot {slot}")
 
 
+# 离线独立校验整个 RecFS 镜像（宿主机真值预言机）：
+# 校验超块 -> 顺序扫描提交前缀 -> 检测首个空槽的未提交 Prepare 尾部 -> 拒绝空洞后非零 Commit 与重复键。
 def inspect_image(path, *, allow_duplicate_keys=False):
     receipts = []
     keys = set()
@@ -135,6 +145,7 @@ def inspect_image(path, *, allow_duplicate_keys=False):
             sector = start + 2 * slot
             commit = read_sector(stream, sector + 1)
             if commit == ZERO_SECTOR:
+                # 首次遇到全零 Commit 时检查其对应 Prepare，记录 after-prepare 崩溃留下的合法未提交尾部。
                 if first_empty is None:
                     first_empty = slot
                     prepare = read_sector(stream, sector)
@@ -145,6 +156,7 @@ def inspect_image(path, *, allow_duplicate_keys=False):
                         except ImageError:
                             prepared_tail = {"slot": slot, "valid": False}
                 continue
+            # 已进入日志尾部后再次遇到非零 Commit 属于空洞/乱序损坏，必须拒绝。
             if first_empty is not None:
                 raise ImageError(f"nonzero commit sector after end of log at slot {slot}")
 
@@ -153,6 +165,7 @@ def inspect_image(path, *, allow_duplicate_keys=False):
             validate_commit(commit, prepare, receipt, slot)
             key = tuple(receipt["key"])
             if key in keys:
+                # 默认严格禁止重复已提交 OpKey；教学反例对照组可通过 allow_duplicate_keys 记录并统计重复键。
                 if not allow_duplicate_keys:
                     raise ImageError(f"duplicate committed key {key} at slot {slot}")
                 duplicate_keys.append(receipt["key"])
@@ -173,6 +186,7 @@ def inspect_image(path, *, allow_duplicate_keys=False):
     }
 
 
+# 解析命令行格式为 "CLIENT:SESSION:SEQ" 的三元组非零 64 位无符号 OpKey。
 def parse_key(text):
     try:
         key = [int(part, 10) for part in text.split(":")]
@@ -183,6 +197,7 @@ def parse_key(text):
     return key
 
 
+# 按 CLI 传入的 --expect-count / --expect-key / --expect-payload 断言校验报告。
 def require_expectations(report, args):
     if args.expect_count is not None and report["count"] != args.expect_count:
         raise ImageError(f'expected {args.expect_count} receipts, found {report["count"]}')

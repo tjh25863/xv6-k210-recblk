@@ -325,10 +325,12 @@ userinit(void)
 }
 
 #ifdef RECBLK
+// 内核只读启动包中三个服务 ELF 的起止符号（定义于 kernel/bootbundle.S）
 extern const char drvinit_elf[], drvinit_elf_end[];
 extern const char virtblkd_elf[], virtblkd_elf_end[];
 extern const char recfsd_elf[], recfsd_elf_end[];
 
+// 启动包索引表：按 BOOT_* 编号定位镜像内存区间
 static const struct {
   const char *name;
   const char *begin;
@@ -339,6 +341,8 @@ static const struct {
   [BOOT_RECFSD] = {"recfsd", recfsd_elf, recfsd_elf_end},
 };
 
+// 从内核只读段解析并装载可信 ELF 镜像至进程地址空间（无需依赖 FAT32 文件系统），
+// 同时校验段边界与入口权限，并分配带 1 页护卫页的用户栈。
 // Load trusted, linked-in ELF segments without using any file system path.
 static int
 load_boot_elf(struct proc *p, const char *image, uint64 length)
@@ -388,6 +392,7 @@ load_boot_elf(struct proc *p, const char *image, uint64 length)
   return 0;
 }
 
+// 创建并调度一个只读启动包服务进程：赋予 CAP_BOOT_BUNDLE 与指定能力位，执行 setup 映射回调
 int
 proc_boot_spawn(int kind, int arg, uint caps,
                 int (*setup)(struct proc *, void *), void *ctx)
@@ -531,6 +536,7 @@ exit(int status)
     panic("init exiting");
 
 #ifdef RECBLK
+  // 进程退出前优先通知 RecFS 邮箱与块设备代理，触发服务下线通知或驱动热恢复
   recfs_ipc_exit(p);
   blk_proc_exit(p);
 #endif
@@ -652,6 +658,7 @@ wait(uint64 addr)
   return wait_child(addr, 0);
 }
 
+// 精确回收指定 PID 的已退出启动包子进程，释放进程槽、页表与内核栈
 int
 proc_boot_reap(int pid)
 {
@@ -756,6 +763,8 @@ forkret(void)
 
   if (p == initproc) {
 #ifdef RECBLK
+    // 打破启动读盘依赖：等待用户态块驱动完成主盘 0 探测进入 DEV_READY 后再挂载 FAT32；
+    // 若挂载失败则停留在只读诊断控制台，保证系统依然可观测响应。
     int mounted = blk_wait_ready(0) == 0 && fat32_init() == 0;
     if (!mounted) {
       // Keep the system responsive even when no root directory is available.
@@ -850,6 +859,7 @@ kill(int pid)
   for(p = proc; p < &proc[NPROC]; p++){
     acquire(&p->lock);
     if(p->pid == pid && p->state != UNUSED){
+      // 保护 init 进程与驱动监护进程 drvinit 不被用户态 kill 终止，保障系统可恢复底座存活
       if (p == initproc
 #ifdef RECBLK
           || (p->caps & CAP_DRV_MGR)
