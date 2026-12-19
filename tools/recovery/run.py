@@ -21,27 +21,31 @@ import uuid
 from fault_nbd import FaultGate, NbdServer, Rule
 
 
+# 仓库根目录、10 项标准故障验证矩阵（F00..F09）及串口结构化日志解析正则。
 ROOT = Path(__file__).resolve().parents[2]
 CASES = tuple(f"F{i:02d}" for i in range(10))
-PROMPT = re.compile(r"-> [^\n]* \$ ")
-EVT = re.compile(r"\[EVT\]\s*(\{.*?\})")
-RECEIPT = r"off=(\d+) len=(\d+) txn=(\d+) crc=([0-9a-fA-F]{8})\n"
-ACK = re.compile(r"GUEST_TLB_ACK hart=(\d+) mask=(\d+)")
+PROMPT = re.compile(r"-> [^\n]* \$ ")                                            # xv6 shell 提示符
+EVT = re.compile(r"\[EVT\]\s*(\{.*?\})")                                         # 内核事件 JSON 载荷
+RECEIPT = r"off=(\d+) len=(\d+) txn=(\d+) crc=([0-9a-fA-F]{8})\n"                # RecFS 回执/崩溃坐标
+ACK = re.compile(r"GUEST_TLB_ACK hart=(\d+) mask=(\d+)")                         # 多核 TLB 击落确认掩码
 DEVICE = (r"DEV0 state=(\w+) epoch=(\d+) pid=\d+ req=0x[0-9a-fA-F]+ attempt=(\d+) "
           r"queued=(\d+) retired=(\d+) quarantine=(\d+) freed=(\d+) "
-          r"rejected=(\d+) recoveries=(\d+) ")
-SAMPLE = re.compile(r"BLKVERIFY_SAMPLE index=(\d+) sector=(\d+) elapsed_us=(\d+)")
+          r"rejected=(\d+) recoveries=(\d+) ")                                   # drvtop DEV0 快照行
+SAMPLE = re.compile(r"BLKVERIFY_SAMPLE index=(\d+) sector=(\d+) elapsed_us=(\d+)") # 微基准单次延迟样本
 
 
+# 单个测试用例断言失败时抛出的受控异常，由 run_cases 捕获并记为 FAIL。
 class CaseError(Exception):
     pass
 
 
+# 断言辅助：条件不成立时抛出带定位信息的 CaseError。
 def require(condition, message):
     if not condition:
         raise CaseError(message)
 
 
+# 计算指定文件的 SHA-256 十六进制摘要，用于记录镜像与内核/BIOS 指纹。
 def sha256(path):
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
@@ -85,6 +89,7 @@ def verifier_lba(path):
     raise CaseError("could not locate RECBLK.DAT in the FAT32 root directory")
 
 
+# 宿主机与客体融合事件时间线：统一按单调捕获序号写入 events.jsonl，并支持按事件名与字段异步等待。
 class Journal:
     def __init__(self, run_id, destination, timeout):
         self.run_id = run_id
@@ -94,10 +99,12 @@ class Journal:
         self.changed = asyncio.Event()
         self.boot = 0
 
+    # 唤醒当前所有等待新事件或新串口输出的协程，并重置事件对象。
     def signal(self):
         self.changed.set()
         self.changed = asyncio.Event()
 
+    # 追加一条带全局 capture_seq 与单调纳秒时间戳的 JSONL 记录。
     def record(self, event, **fields):
         captured = time.monotonic_ns()
         sequence = len(self.events) + 1
@@ -110,6 +117,7 @@ class Journal:
         self.signal()
         return entry
 
+    # 从事件下标 start 起阻塞等待第一条满足全部 requirements 字段约束的指定事件。
     async def expect(self, event, start=0, **requirements):
         async def observe():
             offset = start
@@ -127,6 +135,7 @@ class Journal:
             raise CaseError(f"missing event {event} {requirements}") from error
 
 
+# QEMU 客体进程封装：管理启动/停止、持续采集串口日志并解析 [EVT] 事件、向控制台下发命令。
 class Guest:
     def __init__(self, command, directory, journal):
         self.command = command
@@ -166,6 +175,7 @@ class Guest:
             self.serial.close()
         self.journal.record("HOST_QEMU_STOP", status=self.process.returncode)
 
+    # 后台串口读取任务：原始字节落盘至 serial-XX.log，同时提取内核 [EVT] 与 SMP TLB 掩码事件。
     async def read_serial(self):
         pending = ""
         while chunk := await self.process.stdout.read(4096):
@@ -191,6 +201,7 @@ class Guest:
         self.exited = True
         self.journal.signal()
 
+    # 向客体串口发送一条 shell 命令并返回发送时刻的串口输出偏移，供后续 expect 限定搜索起点。
     async def send(self, command):
         position = len(self.output)
         self.journal.record("HOST_CONSOLE_COMMAND", command=command)
@@ -201,11 +212,13 @@ class Guest:
             raise CaseError("QEMU closed its serial input") from error
         return position
 
+    # 发送控制字符 Ctrl-R（0x12），触发 manual 对照策略下的控制台人工恢复释放。
     async def manual_recover(self):
         self.journal.record("HOST_MANUAL_RECOVER", command="Ctrl-R")
         self.process.stdin.write(b"\x12")
         await self.process.stdin.drain()
 
+    # 等待串口输出匹配指定正则；若期间客体提前退出或触发 kernel panic 则立即报错。
     async def expect(self, pattern, start=0, timeout=None):
         regex = re.compile(pattern) if isinstance(pattern, str) else pattern
 
@@ -223,12 +236,14 @@ class Guest:
         except TimeoutError as error:
             raise CaseError(f"missing serial {regex.pattern!r}: {self.output[-800:]!r}") from error
 
+    # 执行一条客体命令，依次等待预期成功标记与下一次 shell 提示符返回。
     async def command_ok(self, command, marker, timeout=None):
         start = await self.send(command)
         match = await self.expect(marker, start, timeout)
         await self.expect(PROMPT, match.end(), timeout)
         return match
 
+    # 从 Linux /proc/<pid>/stat 读取 QEMU 进程累计用户态+内核态 CPU 秒数，用于性能对照采集。
     def cpu_seconds(self):
         try:
             data = Path(f"/proc/{self.process.pid}/stat").read_text().rsplit(")", 1)[1].split()
@@ -237,6 +252,7 @@ class Guest:
             return None
 
 
+# 单用例实验执行器：为每个用例准备独立的 FAT32/RecFS 镜像副本及双 NBD 后端，并编排 F00..F09 验证流程。
 class Experiment:
     def __init__(self, args, case, directory, scratch, journal):
         self.args = args
@@ -250,6 +266,7 @@ class Experiment:
                       for n in range(2)]
         self.random = random.Random(args.seed)
 
+    # 构造禁用 legacy 的 VirtIO-MMIO v2 双盘 QEMU 命令行（两块盘分别通过 Unix NBD 挂载）。
     def guest(self):
         args = self.args
         command = [args.qemu, "-machine", "virt", "-cpu", "rv64,pmp=false",
@@ -263,6 +280,7 @@ class Experiment:
                             "-device", f"virtio-blk-device,drive=x{n},bus=virtio-mmio-bus.{n}"])
         return Guest(command, self.directory, self.journal)
 
+    # 以下辅助方法封装客体侧 blkverify / drvtop 常用交互指令。
     async def seed(self, guest):
         await guest.expect(PROMPT)
         await guest.command_ok("blkverify seed", "BLKVERIFY_SEED OK")
@@ -282,6 +300,7 @@ class Experiment:
                   "rejected", "recoveries")
         return dict(zip(fields, (result[1], *(int(value) for value in result.groups()[1:]))))
 
+    # F00 基线回归：验证正常写入、冷重启持久化校验，并按参数可选采集微基准与运行 usertests。
     async def f00(self):
         value = self.random.randint(1, 2147483647)
         async with self.guest() as guest:
@@ -297,6 +316,7 @@ class Experiment:
                 await guest.command_ok("usertests", "ALL TESTS PASSED",
                                        timeout=max(180, self.args.timeout))
 
+    # 在客体内运行顺序或随机微基准并将逐样本延迟与窗口耗时写入事件流，供 bench_plot.py 生成 Ctrl-1。
     async def bench(self, guest, layout):
         count = self.args.bench_samples
         cpu_start = guest.cpu_seconds()
@@ -315,6 +335,9 @@ class Experiment:
         cpu_seconds = None if cpu_start is None or cpu_end is None else cpu_end - cpu_start
         self.journal.record("HOST_IO_WINDOW", layout=layout, elapsed_ns=wall_ns, cpu_seconds=cpu_seconds)
 
+    # 严格验证一次完整的故障恢复事件顺序不变量：
+    # FREEZE -> REVOKE -> TLB_ACK（多核须含全核掩码）-> ENTER_RESET ->（放行 NBD）->
+    # RESET_CONFIRMED -> DMA_FREE（页数守恒）-> REPLAY（epoch+1, attempt=2）-> 单次 COMPLETE -> READY。
     async def replay(self, start, held):
         expect = self.journal.expect
         freeze = await expect("GUEST_FREEZE", start, dev_id=0)
@@ -355,6 +378,7 @@ class Experiment:
         require(len(completions) == 1, "logical request completed more than once")
         return revoke
 
+    # 触发一次指定模式（host NBD 挂起 / recv 崩溃 / cpl 崩溃）的写故障并校验自动重放与写成功。
     async def one_replay(self, guest, mode, value):
         start = len(self.journal.events)
         if mode == "host":
@@ -372,6 +396,7 @@ class Experiment:
         await guest.expect(PROMPT, match.end())
         return revoke
 
+    # F01（recv 崩溃）与 F03（cpl 崩溃）共用流程：初始化 -> 故障恢复重放 -> 读回逐字节校验。
     async def fault_replay(self, mode):
         async with self.guest() as guest:
             await self.seed(guest)
@@ -379,6 +404,7 @@ class Experiment:
             await self.one_replay(guest, mode, value)
             await self.check(guest, value)
 
+    # F02 在途写超时与 Ctrl-2 策略对照：默认 replay 自动透明完成；discard/manual 对照则放弃在途请求（manual 需 Ctrl-R 放行）。
     async def f02(self):
         if self.args.strategy == "replay":
             return await self.fault_replay("host")
@@ -415,6 +441,7 @@ class Experiment:
             failed = await guest.expect("BLKVERIFY_ERROR", output)
             await guest.expect(PROMPT, failed.end())
 
+    # 调用离线真值预言机 imagecheck.py 校验 RecFS 原始镜像并把报告记入事件流。
     async def oracle(self, **fields):
         command = [sys.executable, str(ROOT / "tools" / "recovery" / "imagecheck.py"), str(self.rec)]
         for name, value in fields.items():
@@ -427,6 +454,8 @@ class Experiment:
         self.journal.record("HOST_IMAGECHECK", report=report)
         return report
 
+    # F04（after-prepare 崩溃）与 F05（after-commit 崩溃）持久回执验证：
+    # 核对宿主机真实 NBD FLUSH 次数、离线镜像校验、冷重启同 OpKey 重试幂等性及载荷冲突拒绝（以及无去重反例对照）。
     async def durable(self, stage):
         identity = self.directory / "client-request.json"
         with identity.open("w", encoding="utf-8") as handle:
@@ -493,6 +522,7 @@ class Experiment:
             await self.oracle(**image_fields)
         shutil.copyfile(self.rec, self.directory / "recfs.img")
 
+    # F06 过时/重复回执拒收：验证旧 epoch 与重复回执均触发 GUEST_REJECT_CPL，且驱动世代号不受破坏。
     async def f06(self):
         async with self.guest() as guest:
             await self.seed(guest)
@@ -513,6 +543,8 @@ class Experiment:
             require(after["rejected"] == before["rejected"] + 2 and after["epoch"] == before["epoch"],
                     "stale/duplicate rejection did not leave the generation intact")
 
+    # F07 复位超时失活隔离：验证硬件无法确认复位时进入 UNAVAILABLE、永久隔离 3 个 DMA 页不回收、
+    # FAT32 降级只读，同时后台心跳进程不受阻塞持续运行。
     async def f07(self):
         async with self.guest() as guest:
             await self.seed(guest)
@@ -537,11 +569,13 @@ class Experiment:
             await guest.expect(PROMPT, fault.end())
             await guest.expect(r"HEARTBEAT n=\d+", len(guest.output))
 
+    # 采样客体系统资源快照（进程数、空闲页数、忙碌块缓存数），用于泄漏检测。
     async def resources(self, guest):
         snapshot = await guest.command_ok("blkverify resources", r"BLKVERIFY_RESOURCES procs=(\d+) "
                                           r"pages_free=(\d+) buffers_busy=(\d+)\n")
         return tuple(int(value) for value in snapshot.groups())
 
+    # F08 多核并发重复恢复压测：在并发后台写入压力下执行 repeat 轮恢复，校验零进程/物理页/缓冲/隔离页泄漏。
     async def f08(self):
         require(self.args.cpus >= 2, "F08 requires --cpus 2 or greater")
         async with self.guest() as guest:
@@ -573,6 +607,7 @@ class Experiment:
                     device_after["recoveries"] - device_before["recoveries"] == self.args.repeat,
                     f"device resource state changed: {device_before!r} to {device_after!r}")
 
+    # F09 读错误回传与坏盘拒挂：验证一次性 NBD 读 EIO 无静默损坏且无资源泄漏，以及破坏 BPB 后 FAT32 安全拒绝挂载。
     async def f09(self):
         value = self.random.randint(1, 2147483647)
         async with self.guest() as guest:
@@ -601,6 +636,7 @@ class Experiment:
             position = await guest.send("probe")
             await guest.expect("FAT32 offline; inspect host image and restart", position)
 
+    # 复制隔离镜像、记录输入/输出 SHA-256 指纹、拉起双盘 NBD 服务并调度目标用例。
     async def run(self):
         shutil.copyfile(self.args.fat_image, self.fat)
         shutil.copyfile(self.args.rec_image, self.rec)
@@ -618,10 +654,12 @@ class Experiment:
             self.journal.record("HOST_DISK_OUTPUT", fat_sha256=sha256(self.fat), rec_sha256=sha256(self.rec))
 
 
+# 执行宿主机辅助命令（如 git rev-parse / qemu --version）并返回去除首尾空白的标准输出。
 def command_output(command):
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+# 批量编排入口：可选触发编译、创建带唯一 run_id 的证据目录与 run.json 清单、依次执行所选用例并汇总退出码。
 async def run_cases(args, selected):
     if args.build:
         mode = "modern" if args.variant == "kernel" else "user"

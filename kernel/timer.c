@@ -35,6 +35,7 @@ set_next_timeout() {
     sbi_set_timer(r_time() + INTERVAL);
 }
 
+// 时钟中断处理：各核先执行 TLB 同步兜底确认；仅由 0 号核推进全局 ticks 并驱动块设备超时检测
 void timer_tick() {
 #ifdef RECBLK
     blk_tlb_timer();

@@ -191,6 +191,7 @@ int devintr(void) {
 	uint64 scause = r_scause();
 
 	#ifdef QEMU 
+	// 处理 S-mode 核间软件中断（SSIP）：执行跨核 TLB Shootdown 确认
 	if (scause == 0x8000000000000001L) {
 #ifdef RECBLK
 		blk_tlb_interrupt();
@@ -213,6 +214,7 @@ int devintr(void) {
 			// keyboard input 
 			int c = sbi_console_getchar();
 #ifdef RECBLK
+			// 优先检查实验控制字符（如 Ctrl-R 放行手动恢复），未消费则交控制台
 			if (c != -1 && !blk_console_control(c)) {
 #else
 			if (-1 != c) {
@@ -221,6 +223,7 @@ int devintr(void) {
 			}
 		}
 #ifdef RECBLK
+		// 将 VIRTIO0 (DISK_IRQ) 与 VIRTIO1 (REC_IRQ) 中断路由到块代理，由其确认硬件并唤醒用户态驱动
 		else if (DISK_IRQ == irq || REC_IRQ == irq) {
 			blk_irq(irq - DISK_IRQ);
 		}

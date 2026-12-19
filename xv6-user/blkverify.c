@@ -1,3 +1,10 @@
+// 块设备端到端数据一致性验证、压力测试与基准测量工具（blkverify）。
+// 供宿主机自动化验证脚本在 FAT32 卷上执行：
+//   seed / write / check —— 写入并校验确定性扇区数据模式，验证故障恢复前后数据无静默损坏
+//   heartbeat            —— 周期性输出心跳，用于证明驱动故障恢复期间无关进程不阻塞
+//   stress               —— 循环覆写并刷盘校验，配合故障注入做稳定性压测
+//   bench                —— 顺序/随机 write+flush+read 往返延迟采样，用于内核态/用户态对比
+//   resources            —— 采样进程数、空闲页与在途缓存块数，检测恢复过程是否存在资源泄漏
 #include "user.h"
 #include "kernel/include/blk_resources.h"
 
@@ -7,6 +14,7 @@
 static unsigned char actual[SECTOR];
 static unsigned char expected[SECTOR];
 
+// 统一失败退出辅助：输出结构化错误阶段标签供自动化脚本解析。
 static void
 fail(char *stage)
 {
@@ -14,6 +22,7 @@ fail(char *stage)
   exit(1);
 }
 
+// 严格解析非负十进制整数并防范 int 溢出。
 static int
 number(const char *arg)
 {
@@ -29,6 +38,7 @@ number(const char *arg)
   return value;
 }
 
+// 基于 xorshift32 生成与 value 一一对应的 512 字节确定性测试负载写入 expected。
 static void
 pattern(int value)
 {
@@ -41,6 +51,7 @@ pattern(int value)
   }
 }
 
+// 打开文件并在失败时以统一错误标签退出。
 static int
 open_checked(const char *path, int mode)
 {
@@ -50,6 +61,7 @@ open_checked(const char *path, int mode)
   return fd;
 }
 
+// 初始化 4 扇区测试文件：扇区 1 存放测试值 0，扇区 0/2/3 存放哨兵模式，最后刷盘落盘。
 static void
 seed(const char *path)
 {
@@ -63,6 +75,7 @@ seed(const char *path)
     fail("seed-flush");
 }
 
+// 定位到测试文件第 1 扇区，读回 512 字节并与 pattern(value) 逐字节比对。
 static void
 check(const char *path, int value)
 {
@@ -77,6 +90,7 @@ check(const char *path, int value)
   close(fd);
 }
 
+// 覆写测试文件第 1 扇区为 pattern(value)，显式刷盘后再读回校验。
 static void
 overwrite(const char *path, int value)
 {
@@ -91,6 +105,8 @@ overwrite(const char *path, int value)
   check(path, value);
 }
 
+// 同步块 I/O 微基准：预分配 128 扇区文件 /BENCH.DAT，按 sequential 或 random 分布执行
+// count 次“定位->写 512B->blk_flush->读 512B->逐字节校验”，并记录每次往返耗时（us）。
 static void
 bench(const char *layout, int count)
 {
@@ -130,6 +146,7 @@ bench(const char *layout, int count)
   printf("BLKVERIFY_BENCH layout=%s count=%d OK\n", layout, count);
 }
 
+// 子命令分发入口。
 int
 main(int argc, char **argv)
 {
