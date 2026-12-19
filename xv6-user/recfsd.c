@@ -4,10 +4,14 @@
 //   1. Prepare 写盘 + FLUSH #1 -> Commit 写盘（绑定 prepare_crc）+ FLUSH #2 -> 返回回执；
 //   2. 相同 OpKey 重试且载荷完全一致时返回原回执，载荷不同则返回 RECFS_CONFLICT；
 //   3. 启动扫描或写盘出现任何校验/IO 异常时执行 fail-closed，降级为只读模式拒绝新写入。
+#ifndef RECBLK_HOST_TEST
 #include "xv6-user/user.h"
+#endif
 #include "kernel/include/blockipc.h"
 #include "xv6-user/recfs_disk.h"
+#ifndef RECBLK_HOST_TEST
 #include "xv6-user/recfs_output.h"
+#endif
 
 // 编译开关：默认开启 OpKey 幂等去重；定义 RECBLK_RECFS_NO_DEDUP 时构成无去重反例对照组。
 #ifdef RECBLK_RECFS_NO_DEDUP
@@ -193,6 +197,7 @@ flush(uint phase, uint64 txn)
   return status;
 }
 
+#ifndef RECBLK_HOST_TEST
 // 故障注入辅助：输出结构化崩溃事件日志后立即 exit(1)，由 drvinit 自动拉起新 recfsd 实例。
 static void
 crash_after(const char *event, const struct recfs_prepare *prepare)
@@ -205,6 +210,8 @@ crash_after(const char *event, const struct recfs_prepare *prepare)
   recfs_receipt_event(event, &message);
   exit(1);
 }
+
+#endif
 
 // 执行新记录的两阶段持久化追加：
 //   阶段 1：写入 Prepare 扇区 -> flush(1)（在此崩溃不会对外生效，重启后被安全覆写）；
@@ -306,6 +313,7 @@ handle(struct recfs_message *message)
   return RECFS_OK;
 }
 
+#ifndef RECBLK_HOST_TEST
 // 守护进程入口：先扫描并恢复盘面，再向内核注册为唯一 RecFS 服务端并进入串行服务循环。
 int
 main(void)
@@ -324,3 +332,4 @@ main(void)
   }
   exit(0);
 }
+#endif

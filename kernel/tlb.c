@@ -8,6 +8,7 @@
 #include "include/proc.h"
 #include "include/printf.h"
 #include "include/tlb.h"
+#include "include/blk_recovery.h"
 
 static unsigned long online_harts;       // 已上线可参与 TLB 同步的核位图
 static uint64 requested[NCPU];           // 要求各核刷新的目标同步代次
@@ -92,11 +93,9 @@ blk_tlb_shootdown(void)
 
   // 读取除本核外的在线远核掩码，分配新代次并发布到目标核的 requested 槽位
   int self = cpuid();
-  unsigned long peers = __atomic_load_n(&online_harts, __ATOMIC_ACQUIRE) & ~(1UL << self);
+  unsigned long online = __atomic_load_n(&online_harts, __ATOMIC_ACQUIRE);
   uint64 generation = ++sequence;
-  for (int h = 0; h < NCPU; ++h)
-    if (peers & (1UL << h))
-      __atomic_store_n(&requested[h], generation, __ATOMIC_RELEASE);
+  unsigned long peers = tlb_publish(online, self, generation, requested, NCPU);
 
   // 先刷新本核 TLB，再向远核广播 IPI 并轮询等待所有远核确认
   sfence_vma();
@@ -106,10 +105,7 @@ blk_tlb_shootdown(void)
   while (pending) {
     if (r_sip() & 2)
       blk_tlb_interrupt();
-    for (int h = 0; h < NCPU; ++h)
-      if ((pending & (1UL << h)) &&
-          __atomic_load_n(&acknowledged[h], __ATOMIC_ACQUIRE) == generation)
-        pending &= ~(1UL << h);
+    pending = tlb_pending(pending, generation, acknowledged, NCPU);
     if (pending && r_time() >= deadline) {
       error = 1;
       break;

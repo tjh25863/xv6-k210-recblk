@@ -12,6 +12,7 @@
 #include "include/memlayout.h"
 #include "include/proc.h"
 #include "include/blkdev.h"
+#include "include/blk_recovery.h"
 #include "include/kalloc.h"
 #include "include/printf.h"
 #include "include/string.h"
@@ -24,7 +25,6 @@
 // QEMU virt has a 10 MHz timebase shared by all harts.
 #define REQUEST_BUDGET 20000000UL  // 单笔请求或启动探测超时预算（约 2 秒）
 #define RESET_BUDGET    4000000UL  // 硬件写 STATUS=0 复位确认超时预算（约 0.4 秒）
-#define MAX_ATTEMPTS    3          // 单笔请求或连续启动失败的最大尝试次数上限
 #define DMA_PAGES       3          // 每代驱动固定占用的 DMA 物理页数（desc/used/data）
 
 // 单代驱动实例独占的 3 页物理 DMA 缓冲池
@@ -809,13 +809,17 @@ sys_drv_recv(void)
     d->probe = 2;
   } else {
     struct blk_request *r = d->head;
-    r->msg.epoch = d->epoch;
-    r->msg.attempt++;
+    if (blk_dispatch(d->state, d->epoch, &r->msg, d->dma.data, r->data) < 0) {
+      // 未能安全构造本次发送。先结算队首，再走常规撤销路径，不能无限重试。
+      int uncertain = r->msg.attempt && r->msg.op != BLK_OP_READ;
+      finish_head(d, uncertain ? BLK_RES_UNKNOWN : BLK_RES_DENIED);
+      freeze(d, -8);
+      release(&d->lock);
+      return -1;
+    }
     msg = r->msg;
     d->taken = 1;
     d->deadline = r_time() + REQUEST_BUDGET;
-    if (msg.op == BLK_OP_WRITE)
-      memmove(d->dma.data, r->data, msg.nr_sectors * BLK_SECTOR_SIZE);
     if (d->state == DEV_REPLAYING)
       event(d, "GUEST_REPLAY", 0, DMA_PAGES);
 #ifdef REC_BLK_FAULTS
@@ -876,21 +880,6 @@ ready(struct blk_device *d)
   wakeup(d);
 }
 
-// 校验驱动上报的完成消息是否严格匹配期望的逻辑请求号、尝试号、状态码与字节长度
-static int
-valid_completion(struct blk_cpl_msg *msg, struct blk_req_msg *expected)
-{
-  uint bytes = expected->nr_sectors * BLK_SECTOR_SIZE;
-  if (msg->request_id != expected->request_id || msg->attempt != expected->attempt)
-    return 0;
-  if (msg->status == BLK_RES_OK)
-    return msg->completed_bytes == bytes;
-  if (msg->completed_bytes != 0)
-    return 0;
-  return expected->op == BLK_OP_READ ? msg->status == BLK_RES_DENIED
-                                     : msg->status == BLK_RES_UNKNOWN;
-}
-
 // sys_drv_complete(cpl_addr)：用户态驱动上报完成结果
 // 仅当 (进程, dev_id, epoch, request_id, attempt) 全部匹配时才结算一次；
 // 任何旧代际、旧尝试或重复完成均会被拒绝并记录 GUEST_REJECT_CPL 审计事件。
@@ -908,7 +897,8 @@ sys_drv_complete(void)
   int accepted = 0;
   if (driver_matches(d, p) && msg.epoch == d->epoch && d->state == DEV_STARTING &&
       d->probe == 2) {
-    struct blk_req_msg expected = { .attempt = 1, .op = BLK_OP_READ, .nr_sectors = 1 };
+    struct blk_req_msg expected = { .dev_id = d->id, .epoch = d->epoch,
+                                    .attempt = 1, .op = BLK_OP_READ, .nr_sectors = 1 };
     if (valid_completion(&msg, &expected)) {
       accepted = 1;
       if (msg.status == BLK_RES_OK) {

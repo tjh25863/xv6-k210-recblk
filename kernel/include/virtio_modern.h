@@ -101,6 +101,7 @@ struct vmm_header {
   uint64 sector;   // 起始扇区号（FLUSH 时置 0）
 };
 
+#ifndef RECBLK_HOST_TEST
 // RISC-V 全向 I/O 与内存屏障，确保 DMA 缓冲与 MMIO 寄存器访问严格保序
 static inline void
 vmm_fence(void)
@@ -121,6 +122,8 @@ vmm_write(uint64 base, uint offset, uint32 value)
 {
   *(volatile uint32 *)(base + offset) = value;
 }
+
+#endif
 
 // 向连续高低 32 位 MMIO 寄存器写入 64 位物理地址
 static inline void
