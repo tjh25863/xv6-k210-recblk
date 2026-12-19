@@ -1,3 +1,6 @@
+// disk.c —— 块设备抽象适配层
+// 按编译模式（RECBLK 用户态可恢复驱动 / RECBLK_MODERN 内核现代对照驱动 /
+// QEMU 原版传统驱动 / K210 SD 卡）统一路由读写、刷盘与中断处理，并向上返回错误码。
 #include "include/types.h"
 #include "include/buf.h"
 #include "include/disk.h"
@@ -16,6 +19,7 @@ int virtio_modern_io(uint op, uint64 lba, uint nr, void *buf);
 #include "include/dmac.h"
 #endif
 
+// 初始化当前编译目标对应的底层块设备驱动（RECBLK 模式下由用户态 virtblkd 接管）
 void
 disk_init(void)
 {
@@ -28,6 +32,7 @@ disk_init(void)
 #endif
 }
 
+// 读取单个 512B 扇区至缓冲块 b->data，返回 BLK_RES_OK 或负值错误码供 bcache 传播
 int
 disk_read(struct buf *b)
 {
@@ -43,6 +48,7 @@ disk_read(struct buf *b)
   return BLK_RES_OK;
 }
 
+// 将缓冲块 b->data 写入单个 512B 扇区，返回 BLK_RES_OK 或负值错误码（含 BLK_RES_UNKNOWN）
 int
 disk_write(struct buf *b)
 {
@@ -58,6 +64,7 @@ disk_write(struct buf *b)
   return BLK_RES_OK;
 }
 
+// 向主磁盘发出显式 FLUSH 刷盘屏障，确保宿主机块后端持久化已提交写入
 int
 disk_flush(void)
 {
@@ -70,6 +77,7 @@ disk_flush(void)
 #endif
 }
 
+// 底层磁盘外设中断入口（RECBLK 模式下由 trap.c 直接分发给 blk_irq）
 void
 disk_intr(void)
 {
