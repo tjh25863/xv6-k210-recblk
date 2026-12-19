@@ -1,6 +1,7 @@
 # 实验三　基于持久回执的精确一次存储服务
 
-文档采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。  
+文档采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+
 对应课程章节：《操作系统原理》持久化存储、日志与两阶段提交、写屏障（FLUSH）、崩溃一致性与幂等去重
 
 ---
@@ -12,7 +13,7 @@
 1. 理解为什么即使底层块设备具备热恢复与透明重放能力（实验二），上层存储服务在“提交落盘之后、回复客户端之前”崩溃时仍会导致重试重复执行（At-Least-Once 语义缺陷）。
 2. 掌握基于持久化请求键 `OpKey = (client, session, seq)` 的**两阶段落盘协议（Prepare + FLUSH #1 → Commit + FLUSH #2）**、CRC32 交叉绑定与启动扫描恢复不变量。
 3. 在 QEMU 客体中亲手制造提交前崩溃（F04）和提交后回复丢失（F05），分别在服务热重启与客体整机冷启动后用相同请求键重试，并通过完全独立的宿主机磁盘解析器（`imagecheck.py`）离线校验原始镜像。
-4. 在题目分支 `student-exp3` 中修复持久 `OpKey` 查找缺口，完成 F04/F05 自动化验收与关闭去重教学对照组（**Ctrl-3**）。
+4. 独立实现持久回执与崩溃恢复的三级任务，完成系统验收和 Ctrl-3 对照分析。
 
 ### 1.2 环境与前置要求
 
@@ -62,10 +63,12 @@ sequenceDiagram
   S-->>C: [RECFS_RECEIPT] off / len / txn / crc
 ```
 
-**为何必须用两道 `FLUSH` 而非只刷一次？**  
+**为何必须用两道 `FLUSH` 而非只刷一次？**
+
 现代磁盘/虚拟块设备允许对缓存中的未刷盘写请求重排。若省略 `FLUSH #1` 直接连续写 `Prepare` 和 `Commit`，后端可能先把 `Commit` 落盘而把 `Prepare` 留在易失缓存中；此时断电重启将出现 `Commit` 存在而 `Prepare` 损坏/为空的半提交状态。`FLUSH #1` 保证 `Commit` 出现时对应的 `Prepare` 必然完整持久；`FLUSH #2` 保证服务端发出回执前提交点必然抗断电。
 
-**为何去重命中后还要重读盘面逐字节比对？**  
+**为何去重命中后还要重读盘面逐字节比对？**
+
 CRC32 仅有 32 位，不同载荷存在理论碰撞概率。因此 `recfsd.c` 命中同 `OpKey` 后，先用 `length` 和 `payload_crc` 快速拒绝明显不同的载荷，再调用 `blk_raw_io` 读回盘面对应 `Prepare` 扇区并做完整 `memcmp(prepare.payload, message->payload, message->length)`：完全一致返回原回执，任意字节不同返回 `RECFS_CONFLICT (-4)`。
 
 ---
@@ -83,14 +86,35 @@ CRC32 仅有 32 位，不同载荷存在理论碰撞概率。因此 `recfsd.c` �
 | `xv6-user/recfsctl.c` | 客户端 CLI：解析 `append`/`get`、`OpKey` 与故障点参数，调用 `recfs_ipc(RECFS_CALL, &msg)` |
 | `tools/recovery/imagecheck.py` | 宿主机独立离线验证器（真值预言机），不依赖客体内存状态直接解码并校验 `recfs.img` |
 
-### 3.2 题目分支 `student-exp3` 与完整实现要点
+### 3.2 分级实现与自测
 
-在 `student-exp3` 分支打开 `xv6-user/recfsd.c`，定位到 `find_key()` 中的 `TODO(EXP3)`：
-- **精准修复缺口（`TODO(EXP3)`）**：骨架中 `find_key()` 忽略 `key` 参数直接返回 `-1`，导致 `handle()` 永远无法命中历史已提交记录，每次重试都会落入 `append()` 造成重复追加。请遍历内存索引 `receipts[0 .. count-1]`，利用 `same_key(key, &receipts[slot].key)` 比较完整三元组 `(client, session, seq)`，命中返回 `slot`，未命中返回 `-1`。
-- **完整核对三项核心协议逻辑**（结合源码与注释逐项走读确认）：
-  1. **恢复扫描（`scan_volume`）**：校验卷超块与每个提交扇区。已提交记录的事务号、请求键、逻辑偏移、长度及 `prepare_crc` 必须互相匹配，同时检查载荷 CRC 和两个扇区的记录 CRC。仅把完整记录加入内存索引。遇到全零 `Commit` 后置 `tail = 1`，若其后再次出现非零 `Commit` 属于断链，触发 `readonly = 1`。
-  2. **提交顺序（`append`）**：组装 `Prepare` 与 CRC，写 `Prepare` 并等待 `flush(1)` 成功；再写绑定 `prepare.crc` 的 `Commit` 并等待 `flush(2)`，最后才调用 `remember()` 并回复客户端。任一原始卷写入或刷盘失败均立即置 `readonly = 1` 并返回 `RECFS_IO`。
-  3. **去重与冲突（`handle`）**：`find_key()` 命中后，对 `RECFS_APPEND` 先比较长度与 `payload_crc`，再重读原 `Prepare` 扇区校验完整性并逐字节 `memcmp` 载荷；一致则复用原事务号与偏移返回原回执，不同则返回 `RECFS_CONFLICT (-4)`。
+在 `student-exp3` 的 `xv6-user/recfsd.c` 中依次实现三级任务。搜索 `TODO(EXP3-L`，同一级可能有多处。保留函数签名和已有调用端。先用宿主 C 编译器检查各级，完成三级后再运行 QEMU。
+
+宿主测试默认调用 `cc`，可用 `--cc gcc` 或 `--cc clang` 指定。`--level N` 累计检查前 N 级。测试用模拟设备和实际 C 函数检查行为，无法替代真实中断、跨核内存顺序及持久化的系统验证。
+
+#### L1 基础 · 按完整键复用回执
+
+实现 `find_key` 和 `handle`。只查已提交索引，比较 client、session、seq 全部 64 位，未命中返回 -1。命中 GET 时填回原回执。重复 APPEND 应比长度和 CRC，再读原 Prepare，验证记录与索引的绑定并逐字节核对。载荷不同返回 CONFLICT，盘面损坏或读取失败置只读并返回 IO。保留未命中分支和关闭去重的对照路径。
+
+`python3 tools/labs/check.py 3 --level 1`
+
+说明为何测试中的两组 8 字节载荷虽然 CRC32 相同，仍须拒绝第二次追加。
+
+#### L2 进阶 · 两道刷盘屏障
+
+实现 `append`。从已构造的 Prepare 开始，写入并调用 flush(1, txn)。构造清零的 Commit 并绑定事务元数据、Prepare CRC 及本扇区 CRC，写入下一扇区并调用 flush(2, txn)。每次刷盘成功后检查对应故障点，调用 crash_after，事件名分别为 `[RECFS_CRASH] after-prepare` 和 `[RECFS_CRASH] after-commit`。第二次刷盘成功且无崩溃才登记索引和回执。任一写或刷盘失败返回 RECFS_IO，转为只读。
+
+`python3 tools/labs/check.py 3 --level 2`
+
+列出四处 I/O 失败时的 count、end_offset、readonly 和客户端可观察结果。
+
+#### L3 挑战 · 冷启动重建与断链拒绝
+
+实现 `scan_volume`。超块校验后遍历全部日志槽。全零 Commit 表示未提交尾部，允许孤立 Prepare，但仍需排查后续非零 Commit。验证连续偏移、事务、两扇区 CRC 与键绑定，去重开启时拒绝重复键。每个有效槽只登记一次，成功返回 0，遇读错、断链或损坏返回 -1 交由入口降级只读。
+
+`python3 tools/labs/check.py 3 --level 3`
+
+增加一条校验或断链反例，比较 F04、F05 冷启动重试的事务号和最终记录数。
 
 ---
 
@@ -119,15 +143,9 @@ Commit 扇区出现非零而校验失败的数据时，服务切换至只读并�
 
 ### 第二步　复现（Reproduce）
 
-先在题目分支 `student-exp3` 运行 F05，观察缺少 `OpKey` 去重查表时同键重试引发的回执偏移漂移与报错：
+运行 `python3 tools/labs/check.py 3`。初始三级均应失败。先记录每级的首个失败断言，对照源码解释原因。初始骨架若直接在 QEMU 启动，预期现象为恢复扫描失败，服务只读。每实现一级，运行第 3.2 节对应命令，核对已完成各级继续通过。
 
-```bash
-python3 tools/recovery/run.py --build --case F05 --cpus 1 --skip-usertests
-```
-
-预期报错 `service restart changed the committed receipt`（参考实测记录：[trial-feedback.md](../trial-feedback.md)）。
-
-再在修复后（或对照 `main` 分支）运行完整自动验收与无去重对照组（`--build` 会自动构建 `LAB=1` 版本；F04 与 F05 均使用独立镜像副本，请保持基准 `recfs.img` 为空卷）：
+三级自测通过后运行完整自动验收与无去重对照组（`--build` 会自动构建 `LAB=1` 版本；F04 与 F05 均使用独立镜像副本，请保持基准 `recfs.img` 为空卷）：
 
 ```bash
 python3 tools/recovery/run.py --build --case F04 --cpus 1 --output recovery-runs/exp3
@@ -169,7 +187,7 @@ python3 tools/recovery/imagecheck.py recfs-exp3.img \
 
 ### 第三步　修复与对照组汇总（Fix & Ctrl-3）
 
-在 `xv6-user/recfsd.c` 完成 `TODO(EXP3)` 修复后，确认 F04、F05 与离线解析器回归测试全部通过，并导出 Ctrl-3 受控对照表与 SVG 图：
+在 `xv6-user/recfsd.c` 完成三级任务后，确认 F04、F05 与离线解析器回归测试全部通过，并导出 Ctrl-3 受控对照表与 SVG 图：
 
 ```bash
 # 1. 运行离线镜像预言机 5 项单元测试（构造镜像测试未提交尾槽、重复键、断链与撕裂 Commit）
@@ -197,12 +215,13 @@ python3 tools/recovery/bench_plot.py --group Ctrl-3 \
 
 验收提交应包含：修改后的 `xv6-user/recfsd.c`、F04/F05 及 Ctrl-3 对照运行清单（`run.json`）、事件日志与 `imagecheck.py` 校验报告，另附一张自制的 F04/F05 时序图与迁移分析。
 
-| 评分项 | 分值 | 验收条件 |
+| 评分项 | 分值 | 验收标准 |
 | --- | :---: | --- |
-| **F04 提交前崩溃恢复** | 30 | NBD 实测 1 次 `FLUSH`，离线确认 1 个合法未提交 `Prepare`、0 条已提交记录，冷启动重试后同键一次生效 |
-| **F05 提交后回复丢失与冷启动** | 30 | NBD 实测 2 次 `FLUSH`，服务重启与客体冷启动后两次取得完全一致的原回执，独立镜像解析确认仅 1 条 |
-| **冲突拒绝与 Ctrl-3 无去重对照** | 20 | 同键异载荷返回 `status=-4`；关闭去重时同一键出现两次且严格解析器识别并拒绝重复 |
-| **时序分析与迁移设计** | 20 | 时序图与实测事件一致，清晰解释提交未确认窗口、CRC32 碰撞逐字节校验、只读降级边界及循环日志回收方案 |
+| L1 按完整键复用回执 | 20 | `find_key` 和 `handle` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| L2 两道刷盘屏障 | 20 | `append` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| L3 冷启动重建与断链拒绝 | 20 | `scan_volume` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| 系统验收 | 24 | F04 未提交尾槽复用，F05 冷启动复用原回执，离线镜像校验，提交运行清单及原始证据 |
+| 对照与迁移 | 16 | 完成 Ctrl-3，解释实测结果、限制与迁移方案 |
 
 ---
 

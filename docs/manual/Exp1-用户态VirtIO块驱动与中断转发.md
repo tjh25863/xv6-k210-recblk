@@ -1,6 +1,7 @@
 # 实验一　用户态 VirtIO 块驱动与中断转发
 
-文档许可：[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)  
+文档许可：[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
 对应课程章节：《操作系统原理》I/O 子系统、MMIO 与 DMA、外部中断控制（PLIC）、进程地址空间与最小权限隔离
 
 ---
@@ -12,7 +13,7 @@
 1. 理解将块设备驱动从单内核迁出至独立用户态进程的系统架构，掌握内核只读启动包如何打破“挂载根文件系统依赖块驱动、加载块驱动又依赖根文件系统”的引导循环。
 2. 掌握 **VirtIO 1.3 现代 MMIO（Version=2）** 的初始化状态机、特性位协商（`VMM_F_VERSION1`、`VMM_F_FLUSH`、`FEATURES_OK` 读回校验）以及 **Split Virtqueue 三段描述符链** 的构造与内存屏障保序要求。
 3. 理解内核 PLIC 外部中断确认与用户态 `drv_wait_irq()` 唤醒链路，以及主盘 I/O 错误如何沿 `disk_read/disk_write → bcache → FAT32` 向上安全传播。
-4. 在题目分支 `student-exp1` 中完成现代 VirtIO 特性协商缺口修复，通过定向基线验收（`F00`）与读错/坏盘安全验收（`F09`），并完成用户态驱动与同协议内核态现代驱动的隔离开销对照（**Ctrl-1**）。
+4. 独立实现VirtIO 队列与完成项的三级任务，完成系统验收和 Ctrl-1 对照分析。
 
 ### 1.2 环境与前置要求
 
@@ -25,7 +26,8 @@
 
 ### 2.1 为什么把块设备驱动移出内核态？
 
-在原版 `xv6-k210` 及经典 `xv6-riscv` 中，磁盘驱动直接编译进内核态并拥有全物理内存访问权限；驱动中一旦出现指针越界、死循环或协议状态错乱，整台内核立即崩溃。  
+在原版 `xv6-k210` 及经典 `xv6-riscv` 中，磁盘驱动直接编译进内核态并拥有全物理内存访问权限；驱动中一旦出现指针越界、死循环或协议状态错乱，整台内核立即崩溃。
+
 微内核/混合内核思路将驱动下沉到独立用户进程 `virtblkd`：内核保留极简的**可信块代理**（`kernel/blkdev.c`），仅向当前活跃的 `virtblkd` 映射**4 个专属物理页**（1 页 MMIO 寄存器 + 3 页本代际 DMA 队列/数据页），且驱动无法看到内核内存或另一块磁盘的寄存器。
 
 ### 2.2 端到端 I/O 与中断转发路径
@@ -99,17 +101,35 @@ VirtIO 1.3 规范第 3.1.1 节强制要求现代模式（`VMM_VERSION == 2`）�
 | `kernel/disk.c` · `kernel/bio.c` · `kernel/fat32.c` | 观察 `disk_read`/`disk_write` 返回错误码如何经 `bread()` 释放缓存并安全上报至 FAT32 与 `blkverify` |
 | `kernel/virtio_modern.c` | 与用户态驱动共用 `virtio_split.h` 的内核态现代 VirtIO 对照驱动（`BLOCK_MODE=modern`） |
 
-### 3.2 题目分支 `student-exp1` 实现指引
+### 3.2 分级实现与自测
 
-在 `student-exp1` 分支打开 `kernel/include/virtio_split.h`，在 `vmm_start()` 中可定位到 `TODO(EXP1)` 注释块：
+在 `student-exp1` 的 `kernel/include/virtio_split.h` 中依次实现三级任务。搜索 `TODO(EXP1-L`，同一级可能有多处。保留函数签名和已有调用端。先用宿主 C 编译器检查各级，完成三级后再运行 QEMU。
 
-1. **检查设备提供的高低 32 位特性字**：上游代码已读出 `low`（选字 0）与 `high`（选字 1）并校验 `VMM_F_FLUSH`、`!VMM_F_RO`、`VMM_F_VERSION1`。
-2. **填写驱动确认的特性字**：骨架中 `driver_low` 与 `driver_high` 被有意置 `0`，导致 `!driver_low || !driver_high` 触发启动失败。请按最小必需特性原则分别选定驱动启用的低 32 位与高 32 位特性位（不应盲目照抄设备全部未支持的未知特性位）。
-3. **验证后续握手与队列激活**：确认 `VMM_DRV_SEL`、`VMM_DRV_FEAT`、写入并读回 `VMM_FEATURES_OK`、写 64 位物理地址、`vmm_fence()` 及 `VMM_DRIVER_OK` 的先后顺序完全符合 VirtIO 1.3 规范。
+宿主测试默认调用 `cc`，可用 `--cc gcc` 或 `--cc clang` 指定。`--level N` 累计检查前 N 级。测试用模拟设备和实际 C 函数检查行为，无法替代真实中断、跨核内存顺序及持久化的系统验证。
 
-> **常见坑点提示**：
-> - `VMM_F_VERSION1` 定义为高 32 位字中的 `1U`（即整体第 32 位），必须写入 `VMM_DRV_SEL = 1`，切勿误写入低 32 位选择字 `0`！
-> - DMA 描述符中的 `addr` 字段必须填写内核通过 `drv_ready(0, &config)` 返回的**物理地址**（`desc_pa`/`used_pa`/`data_pa`），而 CPU 读写描述符结构本身必须使用用户态虚拟地址（`VMM_USER_DESC` 等），两者不可混淆。
+#### L1 基础 · 设备协商与初始化
+
+实现 `vmm_start`。核验魔数、现代版本、块设备类型和复位态。按顺序写 ACKNOWLEDGE 和 DRIVER。区分设备特性高低字，只接受支持 FLUSH、VERSION_1 的可写盘，只回写所需位，读回 FEATURES_OK。检查队列 0 可用、容量足够且三个页地址对齐，再初始化游标并发布三个 64 位物理地址。屏障后启用队列，最后置 DRIVER_OK。成功返回 0，失败返回 -1。
+
+`python3 tools/labs/check.py 1 --level 1`
+
+对比拒绝特性和只读盘的寄存器访问顺序，说明两种路径在哪一步停止。
+
+#### L2 进阶 · 构造并发布请求
+
+实现 `vmm_submit`。从操作码、LBA 和长度生成请求头，清零保留字段，预置状态 0xff。构造头、可选数据、状态描述符。区分设备读写方向，FLUSH 不带数据且扇区为零。把链头写入 avail 槽位，用两道屏障分别约束索引发布与门铃通知。
+
+`python3 tools/labs/check.py 1 --level 2`
+
+画出 READ 和 FLUSH 两条链，指出首个屏障前哪些字段必须可见。
+
+#### L3 挑战 · 解析异常完成项
+
+实现 `vmm_poll`。队列深度为 1。无新项返回 PENDING。先观察 used 索引，再经读屏障读取条目，校验步长、链头和实际写入字节数。正确处理 65535 → 0，设备错误 1、2 与未知状态分别映射为 IO_ERROR 和 MALFORMED。完成项只能消费一次。
+
+`python3 tools/labs/check.py 1 --level 3`
+
+增加一个畸形完成项用例，并给出合法读请求与畸形项的状态、长度和游标变化。
 
 ---
 
@@ -127,25 +147,18 @@ VirtIO 1.3 规范第 3.1.1 节强制要求现代模式（`VMM_VERSION == 2`）�
 
 ### 第二步　复现（Reproduce）
 
-在题目分支 `student-exp1` 中构建并观察“缺少特性协商”时的预期降级现象：
+运行 `python3 tools/labs/check.py 1`。初始三级均应失败。先记录每级的首个失败断言，对照源码解释原因。初始骨架若直接在 QEMU 启动，预期现象为初始化拒绝激活设备。每实现一级，运行第 3.2 节对应命令，核对已完成各级继续通过。
 
-```bash
-# 在 student-exp1 分支运行单核基线验收（预期失败，但系统不 panic）
-python3 tools/recovery/run.py --build --case F00 --cpus 1 --skip-usertests
-```
+### 第三步　实现与系统验收（Fix）
 
-检查生成的 `recovery-runs/<run_id>/F00/serial-01.log`，记录两块盘启动重试达到预算后如何进入 `UNAVAILABLE`、已确认复位的 DMA 页是否正常回收，以及根卷如何安全停留在诊断控制台（对照参考记录：[trial-feedback.md](../trial-feedback.md)）。
-
-### 第三步　修复（Fix）
-
-在 `kernel/include/virtio_split.h` 完成 `TODO(EXP1)` 修复后，依次运行自动化验收与手工交互观测：
+三级自测通过后，在 Linux 或 WSL2 运行以下命令。
 
 ```bash
 # 1. 自动验收：F00（基线写入、刷盘与冷启动读回）与 F09（读 EIO 传播与坏 BPB 拒挂）
 python3 tools/recovery/run.py --build --case F00 --case F09 --cpus 1 --skip-usertests
 
 # 2. 如需顺带回归继承的完整 xv6 usertests（约 1–2 分钟）
-python3 tools/recovery/run.py --case F00 --cpus 2 --timeout 180
+python3 tools/recovery/run.py --build --case F00 --cpus 2 --timeout 180
 ```
 
 #### 手工交互测试与预期输出
@@ -201,10 +214,11 @@ python3 tools/recovery/bench_plot.py --group Ctrl-1 \
 
 | 评分项 | 分值 | 验收标准 |
 | --- | :---: | --- |
-| **预测与原理推导** | 20 | 时序图准确标注用户/内核切换、环生产者与物理地址；准确说明 `FEATURES_OK` 读回原因 |
-| **F00 基线与冷读验收** | 30 | 修复 `TODO(EXP1)` 后两盘稳定 `READY`，固定偏移写+刷盘+冷启动读回全部通过 |
-| **F09 错误传播与诊断保护** | 25 | 一次性读 EIO 正确报错且无缓存/页资源泄漏，后续重读通过；坏 BPB 安全进入诊断控制台 |
-| **Ctrl-1 对照与迁移分析** | 25 | 完成同配置内核态/用户态 128 样本配对采集（`matched_control: true`），合理解释延迟与 CPU 开销构成 |
+| L1 设备协商与初始化 | 20 | `vmm_start` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| L2 构造并发布请求 | 20 | `vmm_submit` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| L3 解析异常完成项 | 20 | `vmm_poll` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
+| 系统验收 | 24 | F00 冷启动读回和 F09 读错与坏盘保护，提交运行清单及原始证据 |
+| 对照与迁移 | 16 | 完成 Ctrl-1，解释实测结果、限制与迁移方案 |
 
 ---
 
