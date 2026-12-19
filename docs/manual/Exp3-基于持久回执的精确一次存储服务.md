@@ -1,232 +1,261 @@
 # 实验三　基于持久回执的精确一次存储服务
 
-文档采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+**实验性质：** 设计、综合<br>
+**建议学时：** 6～8 学时<br>
+**任务数：** 　3 个<br>
+**实验难度：** ★★★★★
 
-对应课程章节：《操作系统原理》持久化存储、日志与两阶段提交、写屏障（FLUSH）、崩溃一致性与幂等去重
+## 一、　实验目的
 
----
+- 用一次回复丢失的追加操作，区分块请求重放和应用请求重试。
+- 实现请求去重、两阶段刷盘和启动扫描，恢复已提交的连续日志。
+- 比较服务重启和整机冷启动，用独立的镜像检查程序验证记录数与回执。
 
-## 1. 实验目标与前置条件
+## 二、　预备知识
 
-### 1.1 实验目标
+#### 追加成功，为什么还会多出一条记录
 
-1. 理解为什么即使底层块设备具备热恢复与透明重放能力（实验二），上层存储服务在“提交落盘之后、回复客户端之前”崩溃时仍会导致重试重复执行（At-Least-Once 语义缺陷）。
-2. 掌握基于持久化请求键 `OpKey = (client, session, seq)` 的**两阶段落盘协议（Prepare + FLUSH #1 → Commit + FLUSH #2）**、CRC32 交叉绑定与启动扫描恢复不变量。
-3. 在 QEMU 客体中亲手制造提交前崩溃（F04）和提交后回复丢失（F05），分别在服务热重启与客体整机冷启动后用相同请求键重试，并通过完全独立的宿主机磁盘解析器（`imagecheck.py`）离线校验原始镜像。
-4. 独立实现持久回执与崩溃恢复的三级任务，完成系统验收和 Ctrl-3 对照分析。
-
-### 1.2 环境与前置要求
-
-- 建议先完成[实验二](Exp2-驱动崩溃隔离、设备复位与在途重放.md)。需要在 Linux 或 WSL2 中具备 RISC-V 交叉工具链、QEMU、Python 3.11+、GNU Make、`dosfstools` 和 `mtools`（参考 [开发环境搭建与工程构建指南](../03-开发环境搭建与工程构建指南.md)）。
-- 双盘布局：RecFS 卷位于第二块 VirtIO 磁盘（`dev1`，`recfs.img`），首盘（`dev0`，`fs.img`）的 FAT32 提供 Shell 和客户端命令行 `recfsctl`。
-- 题目分支：`student-exp3`（附带 `STUDENT.md`）；完整参考答案：`main`。
-
----
-
-## 2. 实验原理与背景知识
-
-### 2.1 从“至少一次”到“精确一次”：持久回执（RIFL）思想
-
-在普通客户端-服务端存储调用中，若客户端发出 `append(payload)` 后收到连接断开或 `RECFS_REPLY_LOST`，客户端无法区分两种截然不同的历史：
-- 服务端在写盘完成前崩溃（数据尚未生效，应当重新追加）；
-- 服务端在写盘落盘后、发送回复前崩溃（数据已生效，若直接重新追加会产生两条重复记录）。
-
-RecFS 借鉴 RIFL（Reusable Infrastructure for Linearizability）思想，将“追加数据”与“记录结果回执”统一持久化在同一事务槽位中：
-- 每个请求携带全局唯一三元组 `OpKey = (client, session, seq)`（三个非零 `uint64`），客户端在未收到确认前持久保留 `(OpKey, payload)`（自动实验落盘于宿主机 `client-request.json`）；
-- 服务端一旦将某 `OpKey` 提交落盘，后续无论经历服务重启还是整机冷启动，再次收到相同 `OpKey` 时先查表复原原回执 `(offset, length, txn, payload_crc)`，实现**精确一次（Exactly-Once）**语义。
-
-### 2.2 512 字节盘面二进制格式与双 FLUSH 屏障
-
-RecFS 卷采用小端序固定 512 字节扇区布局（完整字段偏移表见 [系统接口与数据格式参考手册](../04-系统接口与数据格式参考手册.md) 第 4 节）：
-
-| 物理 LBA | 结构体 | 核心字段与校验关系 |
-| --- | --- | --- |
-| `0` | `struct recfs_super` | `magic="RECF"`, `version=1`, 非全零 `uuid[16]`, `log_start=1`, `log_cap (1..1024)`, 末尾 4B `crc` |
-| `1 + 2*slot` | `struct recfs_prepare` | `magic="PREP"`, `txn=slot+1`, `key(OpKey)`, `offset`, `length(1..452)`, `payload_crc`, `payload[452]`, 末尾 4B `crc` |
-| `2 + 2*slot` | `struct recfs_commit` | `magic="COMM"`, 镜像 `txn/key/offset/length`, **`prepare_crc`（绑定对应 Prepare 末尾 `crc`）**, 末尾 4B `crc` |
+设空卷收到一笔追加请求，载荷为 `recblk-42`，共 9 字节。服务将它写在偏移 0 处，刚把提交记录刷到盘上便退出。客户端只知道没有收到回复。如果重试时直接在尾部追加，同样的 9 字节就会再次出现在偏移 9 处。
 
 ```mermaid
-sequenceDiagram
-  autonumber
-  participant C as 客户端 (recfsctl)
-  participant S as 服务端 (recfsd)
-  participant D as 辅助盘 dev1 (NBD + fsync)
-
-  C->>S: APPEND (OpKey, payload)
-  S->>D: 写 Prepare 扇区 (1 + 2*slot)
-  S->>D: FLUSH #1 (确保 Prepare 真正到达持久介质)
-  Note over S: 若在 F04 (after-prepare) 崩溃：Commit 全零，重启忽略未提交尾槽
-  S->>D: 写 Commit 扇区 (2 + 2*slot，携带 prepare_crc)
-  S->>D: FLUSH #2 (唯一持久化确认边界)
-  Note over S: 若在 F05 (after-commit) 崩溃：重启扫描重建索引，同键重试返回原回执
-  S->>S: remember() 更新内存索引
-  S-->>C: [RECFS_RECEIPT] off / len / txn / crc
+flowchart LR
+ A["写 Prepare"] -->|提交| B["首次刷盘"]
+ B -->|F04 位置| C["写 Commit"]
+ C -->|提交| D["再次刷盘"]
+ D -->|F05 位置| E["登记回执"]
+ E -->|回复| F["客户端"]
 ```
 
-**为何必须用两道 `FLUSH` 而非只刷一次？**
+**图 3-1　一次追加的持久化顺序与两个故障位置**
 
-现代磁盘/虚拟块设备允许对缓存中的未刷盘写请求重排。若省略 `FLUSH #1` 直接连续写 `Prepare` 和 `Commit`，后端可能先把 `Commit` 落盘而把 `Prepare` 留在易失缓存中；此时断电重启将出现 `Commit` 存在而 `Prepare` 损坏/为空的半提交状态。`FLUSH #1` 保证 `Commit` 出现时对应的 `Prepare` 必然完整持久；`FLUSH #2` 保证服务端发出回执前提交点必然抗断电。
+#### 用请求键识别一次逻辑操作
 
-**为何去重命中后还要重读盘面逐字节比对？**
+- **请求键。** `OpKey = (client, session, seq)`，三个分量均为非零 64 位数。新操作用新序号，重试沿用原键和原载荷。自动测试在发出请求前把二者保存到 `client-request.json` 并刷盘。
+- **持久回执。** 服务根据盘上提交记录还原 offset、length、txn 和 payload_crc。键与载荷都相同时返回原值，同键异文则拒绝。每个会话串行处理一笔待确认操作。
 
-CRC32 仅有 32 位，不同载荷存在理论碰撞概率。因此 `recfsd.c` 命中同 `OpKey` 后，先用 `length` 和 `payload_crc` 快速拒绝明显不同的载荷，再调用 `blk_raw_io` 读回盘面对应 `Prepare` 扇区并做完整 `memcmp(prepare.payload, message->payload, message->length)`：完全一致返回原回执，任意字节不同返回 `RECFS_CONFLICT (-4)`。
+#### 保证成立的条件
 
----
+本实验依赖设备兑现刷盘语义、服务串行处理请求、客户端保留原键与载荷。先确认一次提交只产生一条记录，再讨论服务不可用期间客户端能否及时得到回复。这两个问题需要分别验证。
 
-## 3. 代码结构与实现指导
+#### 课前推演
 
-### 3.1 涉及核心文件导读
+在图 3-1 的两次刷盘后各画一条竖线。F04 停在写 Commit 前，F05 停在登记回执前。假设两次故障分别发生在空卷上，预测客户端能收到什么，服务重启时发现几条已提交记录，重试后的事务号和偏移各是多少。
 
-| 文件路径 | 角色与阅读重点 |
-| --- | --- |
-| `kernel/include/recfsipc.h` · `kernel/recfsipc.c` | 内核同步单槽邮箱：`RECFS_REGISTER` / `RECFS_RECEIVE` / `RECFS_REPLY` / `RECFS_CALL`、`cookie` 防串答，以及 `recfs_ipc_exit()` 异常唤醒返回 `RECFS_REPLY_LOST` |
-| `xv6-user/recfs_disk.h` | `recfs_super` / `recfs_prepare` / `recfs_commit` 盘面定义与 `_Static_assert(..., 512)` 静态断言 |
-| `xv6-user/recfs_output.h` | 单次 `write()` 原子输出 `[RECFS_RECEIPT]` / `[RECFS_CRASH]` 辅助函数，防止多核打印交错 |
-| `xv6-user/recfsd.c` | **实验三核心文件**：`scan_volume()` 启动恢复、`append()` 两阶段提交、`find_key()` 与 `handle()` 幂等去重及冲突检查 |
-| `xv6-user/recfsctl.c` | 客户端 CLI：解析 `append`/`get`、`OpKey` 与故障点参数，调用 `recfs_ipc(RECFS_CALL, &msg)` |
-| `tools/recovery/imagecheck.py` | 宿主机独立离线验证器（真值预言机），不依赖客体内存状态直接解码并校验 `recfs.img` |
+<!-- page -->
 
-### 3.2 分级实现与自测
+## 三、　实验内容
 
-在 `student-exp3` 的 `xv6-user/recfsd.c` 中依次实现三级任务。搜索 `TODO(EXP3-L`，同一级可能有多处。保留函数签名和已有调用端。先用宿主 C 编译器检查各级，完成三级后再运行 QEMU。
+### 3.1　实验准备与初次运行
 
-宿主测试默认调用 `cc`，可用 `--cc gcc` 或 `--cc clang` 指定。`--level N` 累计检查前 N 级。测试用模拟设备和实际 C 函数检查行为，无法替代真实中断、跨核内存顺序及持久化的系统验证。
-
-#### L1 基础 · 按完整键复用回执
-
-实现 `find_key` 和 `handle`。只查已提交索引，比较 client、session、seq 全部 64 位，未命中返回 -1。命中 GET 时填回原回执。重复 APPEND 应比长度和 CRC，再读原 Prepare，验证记录与索引的绑定并逐字节核对。载荷不同返回 CONFLICT，盘面损坏或读取失败置只读并返回 IO。保留未命中分支和关闭去重的对照路径。
-
-`python3 tools/labs/check.py 3 --level 1`
-
-说明为何测试中的两组 8 字节载荷虽然 CRC32 相同，仍须拒绝第二次追加。
-
-#### L2 进阶 · 两道刷盘屏障
-
-实现 `append`。从已构造的 Prepare 开始，写入并调用 flush(1, txn)。构造清零的 Commit 并绑定事务元数据、Prepare CRC 及本扇区 CRC，写入下一扇区并调用 flush(2, txn)。每次刷盘成功后检查对应故障点，调用 crash_after，事件名分别为 `[RECFS_CRASH] after-prepare` 和 `[RECFS_CRASH] after-commit`。第二次刷盘成功且无崩溃才登记索引和回执。任一写或刷盘失败返回 RECFS_IO，转为只读。
-
-`python3 tools/labs/check.py 3 --level 2`
-
-列出四处 I/O 失败时的 count、end_offset、readonly 和客户端可观察结果。
-
-#### L3 挑战 · 冷启动重建与断链拒绝
-
-实现 `scan_volume`。超块校验后遍历全部日志槽。全零 Commit 表示未提交尾部，允许孤立 Prepare，但仍需排查后续非零 Commit。验证连续偏移、事务、两扇区 CRC 与键绑定，去重开启时拒绝重复键。每个有效槽只登记一次，成功返回 0，遇读错、断链或损坏返回 -1 交由入口降级只读。
-
-`python3 tools/labs/check.py 3 --level 3`
-
-增加一条校验或断链反例，比较 F04、F05 冷启动重试的事务号和最终记录数。
-
----
-
-## 4. 四步法实验流程
-
-### 第一步　预测（Predict）
-
-请求键 `k` 由三个非零的 64 位整数构成，分别表示客户端、会话代号与请求序号。重试须保留 `k` 和原有效载荷。每个会话串行推进一笔未确认请求，客户端退出后仍需记住这两个值。自动实验在提交前将它们写入宿主的 `client-request.json` 并刷盘。
-
-画出下面的写入与回复顺序，在每两个动作间插入故障点，先推导结果再运行：
-
-```text
-收到 (k, payload)
-  → 写 Prepare 扇区 → FLUSH #1 成功
-  → 写 Commit 扇区  → FLUSH #2 成功
-  → 保存内存回执 → 回复偏移、长度、事务号与 CRC32
-```
-
-| 中断点 | 冷启动时可能读到的内容 | 同键重试应发生的事 |
-| --- | --- | --- |
-| **F04**：`FLUSH #1` 成功、`Commit` 尚未发出 | CRC 可校验的 `Prepare`，`Commit` 扇区全零 | 回收未提交尾槽，再执行一次追加 |
-| `Commit` 已发出、`FLUSH #2` 尚未确认 | 完整且匹配的 `Commit` 可能已经持久化，也可能尚无 `Commit` | 有有效提交则取回原回执，无 `Commit` 则执行追加 |
-| **F05**：`FLUSH #2` 成功、回复尚未发出 | 完整且匹配的 `Prepare` / `Commit` | 取回原回执，磁盘保留一份逻辑效果 |
-
-Commit 扇区出现非零而校验失败的数据时，服务切换至只读并告警。若末尾记录的 Commit 扇区被全部清零，单凭当前镜像无法将这类损坏与正常未提交尾槽区分。`FLUSH #2` 的成功响应是客户端可依赖的持久确认边界；其结果未知时，客户端应用原键查询或重试。
-
-### 第二步　复现（Reproduce）
-
-运行 `python3 tools/labs/check.py 3`。初始三级均应失败。先记录每级的首个失败断言，对照源码解释原因。初始骨架若直接在 QEMU 启动，预期现象为恢复扫描失败，服务只读。每实现一级，运行第 3.2 节对应命令，核对已完成各级继续通过。
-
-三级自测通过后运行完整自动验收与无去重对照组（`--build` 会自动构建 `LAB=1` 版本；F04 与 F05 均使用独立镜像副本，请保持基准 `recfs.img` 为空卷）：
+1. 在 Linux 或 WSL2 的仓库根目录打开终端。首次练习时，从本实验的学生分支建立独立工作目录。已有该目录的同学直接进入，保留自己的修改。
 
 ```bash
-python3 tools/recovery/run.py --build --case F04 --cpus 1 --output recovery-runs/exp3
-python3 tools/recovery/run.py --build --case F05 --cpus 1 --cold-boot --output recovery-runs/exp3
-python3 tools/recovery/run.py --build --case F05 --cpus 1 --without-dedup --output recovery-runs/exp3-control
+git worktree add -b lab3-work ../work-exp3 origin/student-exp3
+cd ../work-exp3
+git grep -n -F 'TODO(EXP3-L' -- xv6-user/recfsd.c
+python3 tools/labs/check.py 3 --level 1
 ```
 
-F04 先离线检查已准备、尚未提交的尾槽，随后在冷启动后使用原键重试。F05 先等待 `recfsd` 进程重启并核对回执，再冷启动整个客体后复查。最后一条命令以 `RECFS_DEDUP=0` 重新构建并运行对照：对照镜像会包含同一键的两条有效记录，第二条记录的偏移延后了第一条的长度。
+2. 学生版有占位代码，初测应显示 FAIL。打开 `tools/labs/exp3.c` 的 `basic()`，核对下面的失败断言。修改代码后行号可能变化。若直接通过，先用 `git branch --show-current` 核对分支。缺少 cc 时可在自测命令末尾加 `--cc gcc`。
+```text
+tools/labs/exp3.c:82 [basic] find_key(&m.key) == 0
+```
 
-#### 手工交互观察与离线预言机核对
+3. 自测在宿主机编译实际函数，`--level 2` 会连测前两级。完成三级后再启动 QEMU。课程环境建议使用 Ubuntu 24.04，运行 `bash scripts/check-env.sh --with-tests` 检查交叉编译器、镜像工具和模拟器，缺项参照 `scripts/setup-env.sh` 安装。
 
-手工观察时，先准备一个单独的空卷镜像，并使用相同参数构建内核与 FAT32 镜像：
+### 3.2　分级实现与自测
+
+#### 3.2.1　基础任务　查找原请求并复用回执
+
+打开 `xv6-user/recfsd.c`，定位两处 L1 标记。`receipts` 只存摘要，完整数据在盘上。`tools/labs/exp3.c` 的 `basic()` 预先放入一条记录，故本级可以在实现新写入前独立验证。
+
+1. 在 `find_key` 中只查下标小于 count 的记录。用 `same_key` 比较三个完整分量，命中返回槽号，未命中返回 -1。将 seq 加上 2 的 32 次方，观察若只比较低位会发生什么。
+2. 在 `handle` 中保留未命中与关闭去重的原有分支。命中 GET 时用 `fill_receipt` 返回原回执。命中 APPEND 时先比长度与载荷 CRC，再从 `prepare_sector(slot)` 读回原扇区。
+3. 用 `valid_prepare` 检查原记录，并与索引中的键、偏移和 prepare_crc 核对。若读盘或校验失败，置 readonly 并返回 `RECFS_IO`。若用户送来的内容不同，返回 `RECFS_CONFLICT`，保持卷可写。
+4. 逐字节比较有效载荷，完全相同时复用旧回执，禁止重复追加。用下面的 Python 代码 在宿主机复算测试中的 CRC32，重跑一级自测。两次打印均得到 `0xe4f67edd`，请说明去掉 `memcmp` 后哪一条断言会失败。
+
+```python
+import zlib
+print(hex(zlib.crc32(bytes.fromhex("14 be d6 74 07 3c 60 1c"))))
+print(hex(zlib.crc32(bytes.fromhex("4a 07 0c 5e 4a 65 51 5d"))))
+```
+
+#### 读错误和内容冲突的区别
+
+在 `basic()` 中找到 `read_error = 1`，再观察翻转 `cache[1][100]` 的用例。该位置已超出 8 字节载荷，却仍在扇区 CRC 的保护范围内。请为这两个用例和同键异文各记下返回码、readonly 和写盘次数。
+
+<!-- page -->
+
+#### 3.2.2　进阶任务　按顺序写入 Prepare 和 Commit
+
+在 `xv6-user/recfs_disk.h` 中找到三种盘面结构。dev1 的扇区大小为 512 字节。扇区 0 存放超块，记录卷标识、日志起点和容量。从槽号 s 推导 Prepare 所在扇区 `1 + 2*s`，紧随它的扇区存放 Commit。槽号从 0 开始，事务号从 1 开始。
+
+| 扇区 | 内容 | 事务号 | 逻辑偏移 | 关键字段 |
+| --- | --- | --- | --- | --- |
+| 0 | Super | — | — | UUID、起点、容量 |
+| 1 | Prepare 0 | 1 | 0 | 9 字节载荷与摘要 |
+| 2 | Commit 0 | 1 | 0 | 绑定扇区 1 的 CRC |
+| 3 | Prepare 1 | 2 | 9 | 下一笔新请求 |
+| 4 | Commit 1 | 2 | 9 | 绑定扇区 3 的 CRC |
+
+**图 3-2　前两笔追加的扇区位置与逻辑偏移示例**
+
+1. 找到 `append` 中已有的 Prepare 组装代码。payload_crc 覆盖 1 至 452 字节有效数据，扇区 CRC 覆盖前 508 字节。只读或卷满时保留已有的提前返回。以下两行计算的校验值用途各是什么？
+
+```c
+prepare.payload_crc = checksum(prepare.payload, prepare.length);
+prepare.crc = record_checksum(&prepare);
+```
+
+2. 调用 `blk_raw_io` 写一个 Prepare 扇区，成功后调用 `flush(1, prepare.txn)`。若故障点是 `RECFS_AFTER_PREPARE`，在写 Commit 前调用 `crash_after`，事件名为 `[RECFS_CRASH] after-prepare`，第二个参数传入 Prepare 地址。
+3. 清零 Commit 并填写自己的魔数、版本和与 Prepare 一致的事务号、键、偏移与长度。将 prepare_crc 绑定到 Prepare 的整扇区校验值，再计算 Commit 自身的 CRC。写下一扇区并调用 `flush(2, prepare.txn)`。
+4. 在 `RECFS_AFTER_COMMIT` 处保留第二个故障钩子，事件名为 `[RECFS_CRASH] after-commit`。通过后才用 `remember` 登记并用 `fill_receipt` 填回新槽的回执。注意登记会使 count 加一。
 
 ```bash
-python3 tools/recovery/imagecheck.py --init recfs-exp3.img
-make -j build fs platform=qemu CPUS=1 RAM_MB=16 LAB=1 RECFS_IMAGE=recfs-exp3.img
-make run platform=qemu CPUS=1 RAM_MB=16 LAB=1 RECFS_IMAGE=recfs-exp3.img
+python3 tools/labs/check.py 3 --level 2
 ```
 
-看到 `[RECFS_READY]` 后，在 xv6 Shell 中逐条执行（故障注入参数应在本次追加尚未发生时使用，看到服务重启后的 `[RECFS_READY]` 再重试）：
+#### 逐步注入 I/O 失败
+
+在 `advanced()` 中追踪 fail_at 取 1 至 4 的路径。任一步失败都应停止后续 I/O，置只读并返回 RECFS_IO。记录 count、end_offset、readonly 与再次追加的结果。区分“内存索引未推进”和“磁盘一定没有写入”。
+
+从测试的 `cut_power` 追到 `crash_after`。下列断言在两个崩溃点均成立。为什么第二次刷盘已经成功，count 却仍然为 0？如果调换 `remember` 和第二个故障钩子，哪个字段会最先暴露问题？
+
+```c
+CHECK(!count && !end_offset && p->txn == 1);
+```
+
+<!-- page -->
+
+#### 3.2.3　挑战任务　冷启动重建与断链检测
+
+进程退出后，内存回执表消失。为了验证恢复只依赖持久数据，宿主测试将设备写缓存 cache 和稳定介质 stable 分开。写操作只修改 cache，成功刷盘才复制到 stable。阅读 `tools/labs/exp3.c` 中的模拟重启过程。
+
+```c
+clear_index();
+memcpy(cache, stable, sizeof(cache));
+readonly = scan_volume() < 0;
+return !readonly;
+```
+
+1. 阅读 `scan_volume` 已有的超块检查。魔数、版本、日志起点、非零 UUID、容量和 CRC 任一不合法都要返回 -1。容量上限为 1024 槽。接着在 L3 标记处补写扫描循环。
+2. 顺序遍历所有槽，先读 Commit。若整个扇区全零，置 tail 并继续扫描。即使该槽有有效 Prepare，也不要登记。若 tail 置位后又遇到非零 Commit，说明已提交记录不连续，应当拒绝该卷。
+3. 对非空且连续的提交读取对应 Prepare。用 `valid_prepare` 核查槽号、累计偏移、长度、键和校验值，用 `valid_commit` 检查两个扇区是否属于同一事务。开启去重时，再用 `find_key` 排除重复键。
+4. 每个合法槽仅调用一次 `remember`。读失败或校验错误立即返回 -1，由入口设置只读。遍历结束返回 0。完成自测后运行独立镜像单元测试。
+
+```bash
+python3 tools/labs/check.py 3 --level 3
+python3 -m unittest discover -s tools/recovery -p test_imagecheck.py -v
+```
+
+| 槽 0 | 槽 1 | 槽 2 | 扫描结论 |
+| --- | --- | --- | --- |
+| 已提交 | 仅 Prepare | 全空 | 恢复一条，复用槽 1 |
+| 已提交 | 全空 | 已提交 | 提交断链，转只读 |
+| 已提交 | 绑定错误 | 全空 | 校验失败，转只读 |
+| 已提交 | 同键提交 | 全空 | 开启去重时转只读 |
+
+**图 3-3　四组独立盘面及其扫描结果**
+
+#### 首个空槽之后还要看什么
+
+模拟实验建立两条记录后，测试会清零扇区 2 并重新启动。请在纸上圈出会被读取的 Commit 扇区。若代码在首个全零扇区直接返回，下面第二行断言会失败。
+
+```c
+memset(stable[2], 0, 512);
+CHECK(!reboot() && !count);
+```
+
+#### 设计一个能通过单扇区校验的错误
+
+在测试副本中修改第二条 Commit 的 offset，重新计算本扇区 CRC，保留原 Prepare。重启应在第二槽拒绝。若能启动，检查是否遗漏跨扇区绑定。若将最后一个 Commit 全部清零，仅靠当前镜像能否区分介质损坏和正常的未提交尾槽？
+
+<!-- page -->
+
+### 3.3　系统验收与结果分析
+
+#### 在空卷上制造一次回复丢失
+
+1. 在宿主机运行下列命令，用临时目录里的独立实验卷保护基准卷。记录新镜像的路径，初始化只做一次。
+
+```bash
+img=$(mktemp -d)/recfs-exp3.img
+echo "$img"
+python3 tools/recovery/imagecheck.py --init "$img"
+make -j build fs platform=qemu CPUS=1 RAM_MB=16 LAB=1 RECFS_IMAGE="$img"
+make run platform=qemu CPUS=1 RAM_MB=16 LAB=1 RECFS_IMAGE="$img"
+```
+
+2. 在 xv6 中等到 `[RECFS_READY] count=0 readonly=0`，输入第一条命令。看到 after-commit 和服务重新就绪后再顺次输入其余三条。若初始 count 非零，先核对镜像名。
 
 ```text
-recfsctl append 7 1 1 root-record after-commit
-recfsctl append 7 1 1 root-record
+recfsctl append 7 1 1 recblk-42 after-commit
+recfsctl append 7 1 1 recblk-42
 recfsctl get 7 1 1
 recfsctl append 7 1 1 changed-record
 ```
 
-依次记下 `[RECFS_CRASH] after-commit`、两次 `[RECFS_RECEIPT]` 和 `[RECFS_ERROR] status=-4`：前三条事件的 `off`、`len`、`txn`、`crc` 应完全相等。换用新镜像，把 `after-commit` 换成 `after-prepare` 即可手工复现 F04。在 `LAB=1` 下，`[RECFS_FLUSH]` 标明完成的阶段和客体计时器 tick 差；细粒度落盘耗时应以宿主机 NBD 事件流中的 `HOST_NBD_FLUSH` 为准。
+3. 对照 [归档样例 92a25fb6280d](https://github.com/tjh25863/xv6-k210-recblk/tree/6d1a05fd34152589c3b8530b4f880e5214559034/docs/evidence/acceptance/92a25fb6280d/F05) 中 F05 的关键行。崩溃事件里的字段用于定位故障，首次调用没有收到成功回执。重试和查询的四个字段应相同，最后一次用相同的键更换载荷应返回冲突。
 
-关闭 QEMU（`Ctrl-A` 后按 `X`）后，独立核对镜像上的记录：
-
-```bash
-python3 tools/recovery/imagecheck.py recfs-exp3.img \
-  --expect-count 1 --expect-key 7:1:1 --expect-payload root-record
+```text
+[RECFS_CRASH] after-commit off=0 len=9 txn=1 crc=acb83481
+[RECFS_ERROR] status=-3
+[RECFS_READY] count=1 readonly=0
+[RECFS_RECEIPT] off=0 len=9 txn=1 crc=acb83481
+[RECFS_ERROR] status=-4
 ```
 
-严格模式遇到相同键的两条生效记录会返回失败。对照组须显式使用 `--allow-duplicate-keys --expect-count 2` 并检查 `duplicate_keys`、两份载荷和两个偏移。复现实验后，重新运行带 `--build` 的常规 F05 可恢复默认的去重构建。
-
-### 第三步　修复与对照组汇总（Fix & Ctrl-3）
-
-在 `xv6-user/recfsd.c` 完成三级任务后，确认 F04、F05 与离线解析器回归测试全部通过，并导出 Ctrl-3 受控对照表与 SVG 图：
+4. 用 Ctrl+A 再按 x 退出 QEMU。回到原宿主终端，离线检查实际镜像。随后对空的基准卷运行自动测试，比较两次启动间的记录。保留两个用例目录中的 `client-request.json`、`events.jsonl` 和串口日志。
 
 ```bash
-# 1. 运行离线镜像预言机 5 项单元测试（构造镜像测试未提交尾槽、重复键、断链与撕裂 Commit）
-python3 -m unittest discover -s tools/recovery -p test_imagecheck.py -v
+python3 tools/recovery/imagecheck.py "$img" --expect-count 1 \
+  --expect-key 7:1:1 --expect-payload recblk-42
+python3 tools/recovery/run.py --build --case F04 --case F05 \
+  --cpus 1 --cold-boot --output recovery-runs/ctrl3
+```
 
-# 2. 导出 Ctrl-3 持久回执 vs 关闭去重对照 CSV / SVG（需先完成上面两次 F05 采集）
+5. 按 run_id 打开 `run.json`。查看故障前 dev1 的成功 `HOST_NBD_FLUSH` 次数，F04 为 1，F05 为 2。比较 `HOST_IMAGECHECK` 报告，F04 重试前应为零条并有孤立 Prepare，F05 应已有一条，两者重试后均只有一条。
+
+#### 排查重试偏移异常
+
+若空卷测试返回偏移 9，先检查两次请求的 client、session、seq 是否完全相同，再检查是否误用了关闭去重的构建。若 count 为 0 且 readonly 为 1，查看首次校验失败的槽号，保留出错镜像用于复查。
+
+<!-- page -->
+
+### 3.4　对照实验　关闭去重后会发生什么
+
+沿用上一节的 F05 数据，保持同一初始镜像、CPU 数和种子，关闭去重后再执行一次。对照组仍然写两份扇区并执行两次刷盘。若只跑过交互命令，应先补做上一节的自动测试。
+
+```bash
+make build platform=qemu CPUS=1 LAB=1 RECFS_DEDUP=0
+python3 tools/recovery/run.py --case F05 --cpus 1 \
+  --without-dedup --output recovery-runs/ctrl3
 python3 tools/recovery/bench_plot.py --group Ctrl-3 \
-  --evidence recovery-runs --output recovery-runs/ctrl3-report
+  --evidence recovery-runs/ctrl3 --output recovery-runs/ctrl3-report
 ```
 
-> **常见排错提示**：
-> - 若手测时复用非空 `recfs.img`，重启后 `count` 不为 0 可能导致预期偏移变化；每次手工复现前务必使用 `imagecheck.py --init` 新建空镜像。
-> - 运行过 `--without-dedup` 后 `Makefile` 会缓存 `RECFS_DEDUP=0` 的构建产物，后续恢复常规实验务必加 `--build` 或手动以 `RECFS_DEDUP=1` 重编。
+| 组别 | 冷启动重试偏移 | 事务号 | 记录数 | 重复键数 |
+| --- | --- | --- | --- | --- |
+| persistent | 0 | 1 | 1 | 0 |
+| disabled | 9 | 2 | 2 | 1 |
 
-### 第四步　迁移（Transfer）
+**图 3-4　空卷追加 9 字节后丢失回复的预期对照**
 
-将追加请求替换为**扣减余额**或**提交订单**等业务事务，回答以下架构设计问题：
-1. 应当在哪个持久事务中同时存放业务状态变更与结果回执？回复丢失时用哪个键查回原结果？
-2. 若打算在有限容量日志上做循环复用（GC 回收旧回执），需要满足什么前提才能安全回收某条 `OpKey` 回执？
-3. 如果一个长时间失联的旧客户端在回执已被回收后才重发原请求，系统应如何借助会话代号/过期水位线避免产生第二次业务扣款？
+1. 打开 `Ctrl-3.csv`，检查 coverage.json 的 matched_control 为 true，用 committed_records、duplicate_key_count 和 recovered_original_receipt 复核图 3-4。对照原始镜像检查记录，说明为什么只比较载荷 CRC 不能判断是否发生重复追加。
+2. 分开记录 cold_retry_ms 与 commit_backend_flush_ms。前者测量冷启动后重试的耗时，后者统计原追加操作的后端刷盘耗时。若两组记录数均为 2，先检查初始卷与编译选项。恢复正常实验时重新执行上一节带 `--build` 的自动命令。
 
----
+## 四、　思考与练习
 
-## 5. 评分细则与提交清单
+1. Commit 已发出，第二次 FLUSH 尚未确认便掉电。分别讨论恢复时看到完整配对、全零 Commit、非零但校验失败三种情况，给出客户端下一步可执行的操作。
+2. 把追加改成扣减余额。画出余额变更、请求键和回执所在的持久事务边界。客户端在回复丢失后从何处取回原键？若只在内存保存请求键，客户端自身重启会带来什么风险？
+3. 日志只有有限个槽。若要回收旧回执，如何证明客户端不会再重试该键？设计一个会话代号和过期水位的检查方法，说明长期离线的客户端重新上线时怎样避免二次扣款。
 
-验收提交应包含：修改后的 `xv6-user/recfsd.c`、F04/F05 及 Ctrl-3 对照运行清单（`run.json`）、事件日志与 `imagecheck.py` 校验报告，另附一张自制的 F04/F05 时序图与迁移分析。
+## 五、　实验报告与评分
 
-| 评分项 | 分值 | 验收标准 |
-| --- | :---: | --- |
-| L1 按完整键复用回执 | 20 | `find_key` 和 `handle` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L2 两道刷盘屏障 | 20 | `append` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L3 冷启动重建与断链拒绝 | 20 | `scan_volume` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| 系统验收 | 24 | F04 未提交尾槽复用，F05 冷启动复用原回执，离线镜像校验，提交运行清单及原始证据 |
-| 对照与迁移 | 16 | 完成 Ctrl-3，解释实测结果、限制与迁移方案 |
+提交 `xv6-user/recfsd.c` 的修改及三级自测记录，附F04、F05 的时序图、运行清单、事件日志及离线镜像校验报告。对照部分附 Ctrl-3 的 CSV、SVG 和分析，标明运行条件、预测与实测不符之处。
 
----
+- **分级实现 60 分。** 基础、进阶、挑战各 20 分，每级自测 12 分，分析或新增反例 8 分。
+- **系统验收 24 分。** 逐项给出运行结果、原始证据及其位置。
+- **对照与迁移 16 分。** 解读组间差异，说明限制并完成迁移设计。
 
-## 6. 与现有实验相比的完善性与创新点
-
-- **打通块层恢复到应用层精确一次的端到端教学闭环**：多数操作系统存储实验止步于块缓存或内核日志写通，本实验以“为什么底层块驱动能重放，上层依然会重复追加”为抓手，把真实分布式/存储系统中的 RIFL 持久回执机制浓缩进约 290 行精简 C 代码，让学生在单机教学内核中亲手落地工业级幂等提交协议。
-- **双通道硬核验（宿主机真实 `fsync` 追踪 + 独立 Python 离线预言机）**：验收不仅检查客体串口打印，还直接通过 NBD 统计真实后端 `HOST_NBD_FLUSH` 次数（F04 严格为 1 次、F05 严格为 2 次），并由不信任客体内存状态的 `imagecheck.py` 独立按字节解析镜像与逻辑流 SHA-256，彻底杜绝“假落盘”或“内存糊弄过测”。
-- **可切换的无去重反例对照组（Ctrl-3）**：通过 `RECFS_DEDUP=0` 保留完全相同的两阶段刷盘协议、仅关闭查重逻辑，在同镜像同种子下制造出肉眼可见的双记录污染，让学生深刻体会持久回执的不可替代性。
+文档许可　[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

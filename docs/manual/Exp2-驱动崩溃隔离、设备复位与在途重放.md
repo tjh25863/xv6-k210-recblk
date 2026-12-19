@@ -1,207 +1,251 @@
 # 实验二　驱动崩溃隔离、设备复位与在途重放
 
-文档许可：[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+**实验性质：** 验证、设计、综合<br>
+**建议学时：** 6～8 学时<br>
+**任务数：** 　3 个<br>
+**实验难度：** ★★★★★
 
-对应课程章节：《操作系统原理》进程隔离、页表管理与多核 TLB 同步、并发状态机与锁序、故障恢复与容错
+## 一、　实验目的
 
----
+- 区分驱动取件、设备执行和内核收到回执三个时刻，判断故障影响。
+- 编写完成消息校验和跨核确认代码，解释旧 DMA 页何时可以回收。
+- 重建在途写请求，利用双核日志检验重放顺序、请求身份和资源使用。
 
-## 1. 实验目标与前置条件
+## 二、　预备知识
 
-### 1.1 实验目标
+#### 写到一半的请求归谁所有
 
-1. 理解用户态块驱动发生崩溃、挂起、伪造完成消息或底层 I/O 悬停超时时的完整故障处理流程，掌握内核块代理的**八态热恢复状态机**。
-2. 深刻理解在多核（SMP）与异步 DMA 环境下，为何必须严格遵循**“冻结队列 → 撤销用户页表 → 全核 TLB 击落确认 → 硬件 MMIO 写 0 并读回确认复位 → 释放旧代 DMA 页”**的三道门控次序，以及复位失败时如何永久隔离退役页（Fail-Closed）。
-3. 掌握稳定逻辑请求号 `request_id`、单调代际 `epoch` 与递增尝试号 `attempt` 如何协同防御旧代际/重复完成消息污染，并实现队首在途请求的透明有序重放。
-4. 独立实现跨核撤销与请求重放的三级任务，完成系统验收和 Ctrl-2 对照分析。
-
-### 1.2 环境与前置要求
-
-- 建议先完成[实验一](Exp1-用户态VirtIO块驱动与中断转发.md)，并在 Linux / WSL2 下具备双核 QEMU（`CPUS=2`）运行环境。
-- 题目分支：`student-exp2`（根目录下附带 `STUDENT.md`）；完整参考答案：`main`。
-
----
-
-## 2. 实验原理与背景知识
-
-### 2.1 三类危险崩溃点与在途不确定性
-
-当一笔写请求正在执行时，用户态驱动可能在三个截然不同的瞬间退出或失联：
-
-1. **取走请求后、敲门铃前崩溃（F01 `recv`）**：驱动已通过 `drv_recv()` 领走请求，但尚未向硬件提交 DMA。
-2. **宿主机后端已收到请求并处于在途悬停时超时（F02 真实 NBD `hold`）**：请求已离开客体，硬件 DMA 引擎正握有旧代 3 页物理内存的访问权，此时**最危险**——若仓促回收旧页，延迟到达的 DMA 会覆写新分配的内核数据结构。
-3. **硬件已完成 DMA、回报 `drv_complete()` 前崩溃（F03 `cpl`）**：磁盘扇区可能已被写入，但内核块代理未收到可信完成回执。
-
-### 2.2 八态热恢复状态机与三道安全门控
+一次写盘中，内核保存请求和原始数据，驱动只领取当前尝试。驱动退出时，内核仍知道目标扇区和要写的字节，却可能不知道设备执行到了哪一步。若在同一位置按相同顺序再写入完全相同的数据，可以恢复这笔块写预期的最终内容。
 
 ```mermaid
-flowchart TD
-  READY["DEV_READY / DEV_REPLAYING"] -->|"崩溃 / 超时 / 异常"| FREEZE["1. DEV_FREEZING<br/>冻结队首请求 · 唤醒 drvinit"]
-  FREEZE --> REVOKE["2. DEV_REVOKING<br/>杀旧驱动 · uvmunmap 撤销4页 · 3页DMA入 retired"]
-  REVOKE --> TLB{"3. SMP 全核 TLB 击落确认<br/>blk_tlb_shootdown()"}
-  TLB -->|"超时"| UNAVAIL["DEV_UNAVAILABLE<br/>3页转 quarantine 永久隔离<br/>排空队列返回错误 · FAT32只读"]
-  TLB -->|"全部在线核确认 sfence.vma"| RESET{"4. DEV_RESETTING<br/>MMIO VMM_STATUS 写0并读回0"}
-  RESET -->|"超时 / 超重试预算"| UNAVAIL
-  RESET -->|"硬件确认归零"| FREE["安全 kfree 退役3页 DMA<br/>freed += 3 · epoch++"]
-  FREE --> START["5. DEV_STARTING<br/>分配新3页池 · drv_spawn 新 virtblkd · 两阶段握手"]
-  START -->|"有冻结前未决队首"| REPLAY["6. DEV_REPLAYING<br/>以原 req_id, epoch+1, attempt+1 优先重放"]
-  REPLAY --> READY
-  START -->|"无未决请求"| READY
+flowchart LR
+ I["INIT"] -->|启动| A["READY"]
+ A -->|故障| B["FREEZING"]
+ B -->|撤映射| C["REVOKING"]
+ C -->|同步完毕| D["RESETTING"]
+ D -->|复位确认| E["STARTING"]
+ E -->|有旧请求| F["REPLAYING"]
+ F -->|完成| G["READY"]
 ```
 
-**为什么撤销 CPU 页表后仍必须同时等待“全核 TLB 确认”和“硬件复位确认”？**
-- **缺 TLB 击落**：在双核系统中，旧驱动线程可能刚在另一颗核上运行过，该核 TLB 中仍缓存着旧的 VA → PA 映射；在远核执行 `sfence.vma` 前，旧映射仍可能被利用。
-- **缺硬件复位确认**：VirtIO DMA 引擎直接按**物理地址**（`desc_pa`/`used_pa`/`data_pa`）读写主存，根本不经过 CPU 页表与 TLB。只有向 `VMM_STATUS` 写 `0` 并读回 `0` 确认硬件彻底停止 DMA 队列后，旧代 3 页物理内存才真正脱离硬件可达集合，允许归还 `kalloc` 空闲链表。
-- **复位超时保护（F07）**：若硬件在预算时间内拒不确认复位，内核绝不冒险释放这 3 页，而是将其永久记入 `quarantined_pages` 并置设备为 `DEV_UNAVAILABLE`，向等待者返回 `BLK_RES_UNKNOWN` 使 FAT32 切入只读，同时无关进程（如心跳进程）继续正常运行。
+**图 2-1　有一笔在途请求时的正常恢复路径**
 
-### 2.3 旧版 RustSBI 的 MSoft 陷阱与双通道 TLB 同步
+#### 两种仍可能存在的访问
 
-本工程保留了上游提供的原始 `sbi-qemu` 固件。该固件在某核首次处理完 M-mode 软件中断（MSoft）后会清除 MSoft 中断使能，导致后续仅发 `sbi_send_ipi()` 无法唤醒该核。
+- **处理器访问。** 清除页表项后，其他处理器核的地址转换缓存（TLB）中仍可能保留旧映射。各在线核要执行 `sfence.vma`，再确认本轮同步。
+- **设备访问。** 设备可能仍保存描述符中的物理地址。即使所有核已清空旧映射，仍须等到设备复位得到确认，旧页才可以交回分配器。
 
-为此，`kernel/tlb.c` 实现了 **IPI + 时钟陷阱轮询双通道确认**：
-- 全局原子计数器 `tlb_generation` 在每次同步时递增；
-- 发起核收集所有其他在线核掩码 `pending`，广播 SBI IPI，并轮询各核的 `acknowledged[h]`（acquire 语义加载）；
-- 任何在线核无论通过软件中断入口 `blk_tlb_interrupt()` 还是常规时钟中断入口 `blk_tlb_timer()`，只要发现本地代次小于 `tlb_generation`，便立刻执行 `sfence.vma` 并原子发布 `acknowledged[hart] = gen`（release 语义存储）；
-- 超时截止时间到达仍有未确认核时返回 `-1`，触发设备降级并保留隔离页。
+在 `kernel/include/blockipc.h` 找到状态定义。图中简化了从 INIT 到首次就绪的启动过程，UNAVAILABLE 表示设备不能继续安全服务。图 2-1 只画成功路径。若同步或复位超时，内核保留危险页面，将设备隔离。
 
-### 2.4 代际/尝试号防污染与宿主机真实在途拦截
+#### 课前推演
 
-- **完成消息强匹配（F06）**：`sys_drv_complete()` 必须同时验证：当前调用进程等于 `dev->driver`、设备处于 `READY/REPLAYING`、`cpl.request_id == active->id`、`cpl.epoch == dev->epoch`、`cpl.attempt == active->attempt`、且读操作 `completed_bytes == active->nr_sectors * 512`。任何旧代际或重复回执都会被拒收（递增 `rejected`，输出 `GUEST_REJECT_CPL`），不会误唤醒阻塞中的业务进程。
-- **宿主机 NBD 精准门控（F02）**：宿主机 `run.py` 离线解析 FAT32 簇链找到 `/RECBLK.DAT` 数据扇区的物理 LBA，由 `fault_nbd.py` 在写底层镜像前精确截停该 `NBD_CMD_WRITE`（记录 `HOST_INFLIGHT`），等到客体依次完成冻结、撤销、SMP TLB 确认并进入 `GUEST_ENTER_RESET` 后再释放 NBD（`HOST_RELEASE`），从而在**完全真实的硬件在途写窗口**内验证自动恢复与有序重放。
+从实验一的时序图中选出三处故障点。F01 在取请求后、通知前退出，F02 由宿主截停在途写，F03 在设备完成后、交回执前退出。分别填写“设备是否可能已写”“内核能否确认”“旧页由谁保管”，标出首次发送和重放的请求号、代次与尝试号。
 
----
+<!-- page -->
 
-## 3. 代码结构与实现指导
+## 三、　实验内容
 
-### 3.1 涉及核心文件导读
+### 3.1　实验准备与初次运行
 
-| 文件路径 | 角色与阅读重点 |
-| --- | --- |
-| `kernel/include/blk_recovery.h` | 本实验实现文件，供块代理和 TLB 同步路径共用 |
-| `kernel/tlb.c` · `kernel/include/tlb.h` | 跨核同步调用端：多核在线注册（`blk_tlb_online`）、软件/时钟双通道确认（`blk_tlb_interrupt`/`blk_tlb_timer`）与同步等待循环（`blk_tlb_shootdown`） |
-| `kernel/blkdev.c` | 重点阅读状态机主路径：`freeze`、`sys_drv_recover`（撤销→TLB→复位→释放/隔离）、`sys_drv_spawn`（分配新 3 页池与递增 `epoch`）、`sys_drv_complete`（代际/尝试匹配过滤）、`blk_tick`（看门狗超时检测） |
-| `xv6-user/drvinit.c` | 精简监督进程：阻塞于 `drv_wait_evt()`，收到设备故障事件后先调用 `drv_recover(dev)`，返回 0 再调用 `drv_spawn(dev)` 热拉起新代驱动 |
-| `xv6-user/drvtop.c` | 观测与故障武装 CLI，展示 `state/epoch/pid/req/attempt/queued/retired/quarantine/freed/rejected/recoveries/recovery_us` |
-| `tools/recovery/fault_nbd.py` | 宿主机 NBD 服务端与 `FaultGate` 门控实现，支撑 F02/F07/F09 的真实宿主机侧故障注入 |
-
-### 3.2 分级实现与自测
-
-在 `student-exp2` 的 `kernel/include/blk_recovery.h` 中依次实现三级任务。搜索 `TODO(EXP2-L`，同一级可能有多处。保留函数签名和已有调用端。先用宿主 C 编译器检查各级，完成三级后再运行 QEMU。
-
-宿主测试默认调用 `cc`，可用 `--cc gcc` 或 `--cc clang` 指定。`--level N` 累计检查前 N 级。测试用模拟设备和实际 C 函数检查行为，无法替代真实中断、跨核内存顺序及持久化的系统验证。
-
-#### L1 基础 · 过滤过期与伪造回执
-
-实现 `valid_completion`。对照请求核验设备、代次、完整 64 位逻辑号和尝试号。成功字节数须精确，失败字节数为零。读失败只接受 DENIED，写或刷盘失败只接受 UNKNOWN。返回 1 表示接受，0 表示拒绝。保留请求号为零的启动探测。
-
-`python3 tools/labs/check.py 2 --level 1`
-
-构造同代旧尝试和旧代同尝试两条回执，说明为什么仅比较请求号不够。
-
-#### L2 进阶 · 发布与回收跨核确认
-
-实现 `tlb_publish` 和 `tlb_pending`。从在线掩码剔除本核，仅向目标核的请求槽以 release 写入 64 位代次并返回远核掩码。以 acquire 检查待确认核，仅移除精确匹配本代次的位。单核不等待，离线核不写入。保留 tlb.c 中的本核刷新、IPI、定时器兜底和超时。
-
-`python3 tools/labs/check.py 2 --level 2`
-
-追踪在线掩码 1101、本核 2 的一轮确认，解释为什么超时不能直接清空 pending。
-
-#### L3 挑战 · 重建在途请求
-
-实现 `blk_dispatch`。只接受 READY 下的首次发送或 REPLAYING 下有剩余次数、代次严格递增的重试。读写长度为 1 至 BLK_MAX_SECTORS，FLUSH 为零。写请求需检查源、目标指针，并从内核保存页恢复准确字节数。读和刷盘不复制。保留逻辑号、设备和 LBA，绑定新代次，尝试号只增加一次。成功返回 0，拒绝时返回 -1 且请求与 DMA 保持原状。
-
-`python3 tools/labs/check.py 2 --level 3`
-
-补一条越界或预算耗尽的负例，核对 F02 的旧写副本、逻辑号、代次和尝试号。
-
----
-
-## 4. 四步法实验流程
-
-### 第一步　预测（Predict）
-
-动手改代码前，在实验报告中绘制一张对比表，分别覆盖三个故障点（**F01 取走请求后崩溃**、**F02 宿主截停在途写超时**、**F03 硬件完成后回报前崩溃**）：
-1. 写明每个故障点前后 `req_id`、`epoch`、`attempt` 的变化规律、旧代 3 页 DMA 的归属状态，以及上层业务进程能否立刻得知结果。
-2. 假设完成了回执校验与请求发送，但未实现远核确认，解释单核和双核的行为差异。
-3. 画出内核中 `bcache` 睡眠锁、`blk_device.lock` 自旋锁与 `blk_tlb_shootdown()` 之间的锁序关系图。
-
-### 第二步　复现（Reproduce）
-
-运行 `python3 tools/labs/check.py 2`。初始三级均应失败。先记录每级的首个失败断言，对照源码解释原因。初始骨架若直接在 QEMU 启动，预期现象为启动探测回执被拒绝。每实现一级，运行第 3.2 节对应命令，核对已完成各级继续通过。
-
-### 第三步　实现与系统验收（Fix）
-
-三级自测通过后，在 Linux 或 WSL2 运行以下命令。
+1. 在 Linux 或 WSL2 的仓库根目录打开终端。首次练习时，从本实验的学生分支建立独立工作目录。已有该目录的同学直接进入，保留自己的修改。
 
 ```bash
-# 1. 核心故障恢复、过时回执拒收与不可恢复隔离验收（F01/F02/F03/F06/F07）
+git worktree add -b lab2-work ../work-exp2 origin/student-exp2
+cd ../work-exp2
+git grep -n -F 'TODO(EXP2-L' -- kernel/include/blk_recovery.h
+python3 tools/labs/check.py 2 --level 1
+```
+
+2. 学生版有占位代码，初测应显示 FAIL。打开 `tools/labs/exp2.c` 的 `basic()`，核对下面的失败断言。修改代码后行号可能变化。若直接通过，先用 `git branch --show-current` 核对分支。缺少 cc 时可在自测命令末尾加 `--cc gcc`。
+```text
+tools/labs/exp2.c:11 [basic] valid_completion(&good, &req)
+```
+
+3. 自测在宿主机编译实际函数，`--level 2` 会连测前两级。完成三级后再启动 QEMU。课程环境建议使用 Ubuntu 24.04，运行 `bash scripts/check-env.sh --with-tests` 检查交叉编译器、镜像工具和模拟器，缺项参照 `scripts/setup-env.sh` 安装。
+
+### 3.2　分级实现与自测
+
+#### 3.2.1　基础任务　过滤过期与伪造回执
+
+在 `kernel/blkdev.c` 找到 `sys_drv_complete` 的两处 `valid_completion` 调用。调用者已检查驱动身份并持有锁。现在补全 `kernel/include/blk_recovery.h` 中的纯校验函数，合法返回 1，其他情况返回 0。
+
+1. 逐项比较 dev_id、epoch、request_id 和 attempt。保留请求号的完整宽度。下面是 `basic()` 中请求的节选，低 32 位恰好是 9。若把回执中的请求号改成 9，测试应该拒收。
+
+```c
+struct blk_req_msg req = {
+  .dev_id = 1, .request_id = 0x100000009ULL, .epoch = 5,
+  .attempt = 2, .op = op, .nr_sectors = op == BLK_OP_FLUSH ? 0 : 2
+};
+```
+
+2. 回执为 `BLK_RES_OK` 时，completed_bytes 必须等于扇区数乘 512。两扇区写为 1024，刷盘为 0。注意这里是交给上层的字节数，不能把实验一中的设备状态字算进去。
+3. 失败回执的字节数必须为 0。读失败只接受 `BLK_RES_DENIED`，写和刷盘失败只接受 `BLK_RES_UNKNOWN`。识别合法的错误回执后，上层才有机会处理失败。
+4. 在 `basic()` 内分别只改 epoch 为 4、只改 attempt 为 1，各执行一次断言。保留对启动探测读的支持，探测请求号可以为 0。重跑一级自测，解释只按请求号匹配会误收哪两条消息。
+
+#### 错误回执也会通过检查吗
+
+假设读取两个扇区失败，驱动填入 DENIED 和 0 字节。此时本函数返回 1，调用方会走到 `finish_head`，但不会从 DMA 拷贝数据。请把 status 保持不变，只将字节数设为 1，沿调用方追踪 rejected 计数何时增加。
+
+<!-- page -->
+
+#### 3.2.2　进阶任务　发布并回收跨核确认
+
+在 `kernel/tlb.c` 找到 `blk_tlb_shootdown` 和 `acknowledge`。本核修改页表后执行本地刷新，同时要求其他在线核刷新。核间中断（IPI）和定时器均能触发远核检查。一次确认必须能回答两个问题，哪个核完成了刷新，刷新的是哪一轮？
+
+1. 打开 `tools/labs/exp2.c` 的 `advanced()`。把下列数组从左到右标为核 0 至核 3，掩码的最右一位代表核 0。先不运行，算出每次调用后仍在等待的核。
+
+```c
+uint64 requests[] = { 3, 4, 5, 6 };
+uint64 gen = 0x100000002ULL;
+unsigned long pending = tlb_publish(13, 2, gen, requests, 4);
+uint64 acks[] = { 2, gen, gen, gen + 1 };
+```
+
+2. 补全 `tlb_publish`。从 online 中清除 self 对应的位，使用 `1UL` 构造位掩码。只遍历小于 ncpu 的核，向目标槽用 `__atomic_store_n` 和 `__ATOMIC_RELEASE` 发布 generation。返回本轮远核掩码，保持本核及离线核的槽不变。
+3. 补全 `tlb_pending`。仅访问仍在等待的槽，使用 `__atomic_load_n` 和 `__ATOMIC_ACQUIRE` 读取确认值。完整代次相等时清除相应位，其余位保持原样。函数只扫描一轮，等待和超时处理由调用方负责。
+
+| 时刻 | 核 0 | 核 1 | 核 2 | 核 3 | pending |
+| --- | --- | --- | --- | --- | --- |
+| 发布后 | 等待 | 离线 | 本核 | 等待 | 1001 |
+| 第一次读 | 2 | 忽略 | 忽略 | gen + 1 | 1001 |
+| 核 3 确认 | 2 | 忽略 | 忽略 | gen | 0001 |
+| 核 0 确认 | gen | 忽略 | 忽略 | 已清除 | 0000 |
+
+**图 2-2　在线掩码 1101、本核为 2 时的确认过程**
+
+4. 运行二级自测。如果第一次扫描就清除了核 0，检查代次是否被截成 32 位。若已确认的核再次进入等待，检查是否每轮都从 online 重新构造了 pending。
+
+```bash
+python3 tools/labs/check.py 2 --level 2
+```
+
+#### 在远核定位确认时刻
+
+从 `acknowledge` 中摘取刷新和写回确认的两行，结合图 2-2 阅读。设核 3 的旧地址转换仍有效，如果把第二行提前，发起核可能观察到哪一组相互矛盾的状态？
+
+```c
+sfence_vma();
+/* ... */
+__atomic_store_n(&acknowledged[hart], generation, __ATOMIC_RELEASE);
+```
+
+#### 思考与练习
+
+单核运行时返回的远核掩码应是多少？为什么本核仍要刷新？假设核 3 在超时前一直未应答，描述直接清空 pending 并复用旧数据页可能造成的后果。
+
+<!-- page -->
+
+#### 3.2.3　挑战任务　重建在途请求
+
+`blk_dispatch` 在设备锁内运行。实验限制队列中同时只有一笔在途请求，后续写与刷盘必须等待队首。旧驱动离开后，内核保存的写副本 saved 仍可用，新驱动绑定的 dma 是另一块内存。
+
+1. 先列出允许发送的组合。READY 只允许 attempt 为 0 的首次发送。REPLAYING 只允许已有尝试、尚未用完 `MAX_ATTEMPTS` 且请求旧代小于设备新代的情况。其他状态直接返回 -1。
+
+| 设备状态 | 设备代次 | 输入 epoch | 输入 attempt | 返回后结果 |
+| --- | --- | --- | --- | --- |
+| READY | 7 | 0 | 0 | 7，1 |
+| REPLAYING | 9 | 7 | 1 | 9，2 |
+| REPLAYING | 9 | 9 | 2 | 拒绝同代 |
+| REPLAYING | 10 | 9 | 2 | 10，3 |
+| REPLAYING | 11 | 10 | 3 | 预算耗尽 |
+
+**图 2-3　同一请求的发送条件（数据参数均合法）**
+
+2. 检查操作与长度。FLUSH 的扇区数必须为 0，允许数据指针为空。READ 和 WRITE 的长度为 1 至 `BLK_MAX_SECTORS` 个扇区。禁止未知操作。对写请求再检查 saved 和 dma 两个指针。
+3. 所有检查通过后，写请求只复制有效字节。读请求让设备填写新页。更新 epoch、增加一次 attempt 并返回 0。保持 request_id、dev_id、LBA、操作和扇区数不变。拒绝路径必须让整个请求和 DMA 原封不动。
+4. 阅读 `challenge()` 的前两次调用。第一次成功后测试会清空 dma，再模拟重放。若只在首次发送时复制数据，第二次比较会失败。
+
+```c
+CHECK(blk_dispatch(DEV_REPLAYING, 9, &req, dma, saved) == 0);
+CHECK(req.epoch == 9 && req.attempt == 2 && req.request_id == 42 && req.lba == 88);
+CHECK(!memcmp(dma, saved, 1024) && !dma[1024]);
+```
+
+```bash
+python3 tools/labs/check.py 2 --level 3
+```
+
+#### 只改变写副本的来源
+
+在 `challenge()` 中检查 saved 的生成式。对下标 0、1、1023 分别计算 `(11 + 13 * i)` 转为无符号字节后的值，核对两次发送的相应位置。下标 1024 在有效区外，即使新 DMA 页全长为 4096 字节，也不应被这次复制改变。
+
+若首次发送正确而重放全为零，检查复制源是否误用了刚分配的新页。若重放返回 -1，先核对传入的 state 与两次 epoch，再核对增加 attempt 的时刻。
+
+#### 增加一条反例
+
+把 dma 填成 `0xa5` 并保存副本，构造一笔 9 扇区的写请求。调用前复制 req，调用后比较整个请求和所有 4096 字节。解释为什么只检查首字节或返回值，可能漏掉越界请求被部分执行的问题。
+
+<!-- page -->
+
+### 3.3　系统验收与结果分析
+
+1. 三级自测通过后，在双核 QEMU 上运行五个故障用例，再对双写入者进行 30 轮恢复测试。两次运行分别查看输出目录中对应 run_id 的 `run.json`。
+
+```bash
 python3 tools/recovery/run.py --build --case F01 --case F02 --case F03 \
-  --case F06 --case F07 --cpus 2
-
-# 2. 双核并发双写入者 + 30 轮连续热重启零泄漏压测（F08）
-python3 tools/recovery/run.py --case F08 --cpus 2 --repeat 30
+  --case F06 --case F07 --cpus 2 --output recovery-runs/exp2
+python3 tools/recovery/run.py --case F08 --cpus 2 --repeat 30 \
+  --output recovery-runs/exp2
 ```
 
-#### 关键因果事件链核查方法
+2. 打开 `F02/events.jsonl`，按 capture_seq 排列。先用 dev_id、LBA 和字节数把宿主截停的写与客体冻结的请求相连，再用 req_id 跟踪同一笔写。图中是 [归档样例 92a25fb6280d](https://github.com/tjh25863/xv6-k210-recblk/tree/6d1a05fd34152589c3b8530b4f880e5214559034/docs/evidence/acceptance/92a25fb6280d/F02) 的节选，省略事件前缀，空白身份字段用短横线表示。
 
-从 F02 的 `events.jsonl` 中按 `capture_seq` 核对事件顺序。宿主和客体使用不同的时钟。答辩展示第 3 页的请求号 108 和扇区 4456 来自归档运行 `92a25fb6280d`。复现时应比较同一轮的请求号和扇区。
+| 序号 | 来源 | 事件 | 请求号 | 代次 | 尝试 |
+| --- | --- | --- | --- | --- | --- |
+| 11 | 宿主 | INFLIGHT | — | — | — |
+| 12 | 客体 | FREEZE | 108 | 1 | 1 |
+| 13 | 客体 | REVOKE | 108 | 1 | 1 |
+| 14～15 | 客体 | TLB_MASK / TLB_ACK | — / 108 | — / 1 | — / 1 |
+| 16 | 客体 | ENTER_RESET | 108 | 1 | 1 |
+| 17 | 宿主 | RELEASE | — | — | — |
+| 18 | 客体 | RESET_CONFIRMED | 108 | 1 | 1 |
+| 19 | 客体 | DMA_FREE | 108 | 1 | 1 |
+| 20 | 客体 | STARTING | 108 | 2 | 1 |
+| 21 | 客体 | REPLAY | 108 | 2 | 2 |
+| 22 | 客体 | COMPLETE | 108 | 2 | 2 |
+| 23 | 客体 | READY | 0 | 2 | 0 |
+
+**图 2-4　双核 F02 的一次恢复轨迹（LBA 4456，512 字节）**
+
+3. 核对 mask 为 3 时包含本核和远核。找出复位得到确认与释放旧页的先后次序。按同样方法检查 F01、F03 的重放和读回。F06 应拒收旧代与重复回执，示例中 rejected 从 0 变成 2，epoch 未改变。
+4. 在 F07 查找 `GUEST_ENTER_UNAVAILABLE`，核对三页隔离、`FAT32_READ_ONLY status=-2` 和写失败，确认心跳仍在继续。该用例用 stall 模拟复位未确认。F08 从初代 1 开始，30 次成功后应看到 epoch 为 31、freed 为 90、retired 和 quarantine 为 0。比较热身后与结束时的进程数、空闲页和忙缓存数。
+
+#### 定位不符合预期的结果
+
+若图中的第 21 项消失，先查 STARTING 后是否有探测读失败，再查队首请求的 attempt。若 freed 少于预期，先核对 recoveries 和 quarantine，区分恢复次数不足、页面隔离和真实泄漏。
+
+<!-- page -->
+
+### 3.4　对照实验　恢复服务是否等于完成原请求
+
+对同一在途写分别启用三种策略。replay 尝试完成原请求，discard 放弃它后恢复设备，manual 还要等待恢复指令。手动策略的指令由测试程序发出。请预测三组应用能否看到写入成功。
 
 ```bash
-read -rp "输入本次 F02 的运行 ID " run_id
-grep -E 'HOST_INFLIGHT|GUEST_FREEZE|GUEST_REVOKE|GUEST_TLB_MASK|GUEST_TLB_ACK|GUEST_ENTER_RESET|HOST_RELEASE|GUEST_RESET_CONFIRMED|GUEST_DMA_FREE|GUEST_REPLAY|GUEST_COMPLETE|GUEST_READY' \
-  "recovery-runs/$run_id/F02/events.jsonl"
-```
-
-预期严格满足以下不变量：
-- `HOST_INFLIGHT` 早于 `GUEST_FREEZE`，且二者指向完全相同的 `lba` 与 `bytes`；
-- `GUEST_TLB_MASK` 中 `mask=3`（覆盖双核 0 与核 1），且先于 `GUEST_TLB_ACK` 和 `GUEST_ENTER_RESET`；
-- `GUEST_DMA_FREE(pages=3)` 严格晚于 `GUEST_RESET_CONFIRMED`；
-- `GUEST_REPLAY` 保持与 `GUEST_FREEZE` 相同的 `req_id`/`op`/`lba`/`bytes`，且 `epoch = old_epoch + 1`、`attempt = 2`；
-- `GUEST_COMPLETE` 对该 `req_id` 精确出现 1 次，最终读回校验 `BLKVERIFY_CHECK ... OK`；
-- F08 连续 30 轮后，`DEV0` 到达 `epoch=31`、`recoveries=30`、`freed=90`、`retired=0`、`quarantine=0`，且 `BLKVERIFY_RESOURCES` 在热身前后三项计数完全相等（零进程、物理页、块缓存泄漏）。
-
-### 第四步　迁移与受控对照（Transfer & Ctrl-2）
-
-1. **执行 Ctrl-2 三种恢复策略配对对照（同 LBA、同 Host Hold 写请求）**：
-
-```bash
-# 自动重启 + 有序重放（默认策略）
-python3 tools/recovery/run.py --build --case F02 --cpus 1 --strategy replay --output recovery-runs/ctrl2
-
-# 自动重启 + 放弃在途请求（返回错误给上层）
-python3 tools/recovery/run.py --case F02 --cpus 1 --strategy discard --output recovery-runs/ctrl2
-
-# 等待运维人工按 Ctrl-R 触发恢复并放弃在途请求
-python3 tools/recovery/run.py --case F02 --cpus 1 --strategy manual --output recovery-runs/ctrl2
-
-# 生成 Ctrl-2.csv 与 Ctrl-2.svg 对照图表
+make build platform=qemu CPUS=1 LAB=1
+for mode in replay discard manual; do
+  python3 tools/recovery/run.py --case F02 --cpus 1 \
+    --strategy "$mode" --output recovery-runs/ctrl2
+done
 python3 tools/recovery/bench_plot.py --group Ctrl-2 \
   --evidence recovery-runs/ctrl2 --output recovery-runs/ctrl2-report
 ```
 
-对比三组的 `recovery_ms`、`transparent_completion` 与 `manual_interventions`（参考归档实测：`replay` 21.592 ms 透明完成 0 人工介入；`discard` 21.599 ms 上层失败；`manual` 24.022 ms 需人工介入且上层失败）。
+1. 打开 `Ctrl-2.csv`，检查 coverage.json 的 matched_control 为 true，并核对三组的 lba 和 bytes 一致。对照 `Ctrl-2.svg` 记录 recovery_ms、transparent_completion 和 manual_interventions。先判断原请求是否完成，再比较恢复时长。
+2. 在同一份事件文件中取 FREEZE 和该设备下一代 READY 的 capture_ns，两者之差除以 1000000 得到毫秒。用它复核表中的 recovery_ms。宿主与客体各自的 ts 来自不同计时源，不能直接相减。
+3. discard 和 manual 组应出现 `GUEST_DROP`，原请求不应被重放。若出现异常，先检查 run_id 与策略是否对应，再确认观察的是同一请求号。重放组还需核实完成事件和最终读回值。
 
-2. **进阶架构迁移思考**：
-   - 若未来将 VirtIO 队列深度从 1 扩展到 2（允许 2 个并发在途请求），应当如何防止“旧写请求重放与新写请求 / `FLUSH` 屏障乱序”？需要引入哪些队列序号或屏障栅栏约束？
+## 四、　思考与练习
 
----
+1. 在 `kernel/blkdev.c` 标出调用 `blk_tlb_shootdown` 前后的 release 和 acquire。画出缓存块睡眠锁、设备自旋锁以及跨核等待之间的关系。若等待时一直持有设备锁，远核又需要此锁，两个核各自会在等什么？
+2. 将队列深度改为 2。请求 A、B 先后覆盖同一扇区，随后发出 FLUSH。若 B 已完成，A 的回执丢失，直接重放 A 会读回哪个值？设计请求序号和屏障规则，说明何时允许报告刷盘成功。
+3. 设备恢复后，应用将原来的追加操作重新执行一次。即使每次块写都正确，文件中可能出现几条记录？写出你希望应用随请求保存的信息。
 
-## 5. 评分细则与提交清单
+## 五、　实验报告与评分
 
-提交材料应包含：修改后的 `kernel/include/blk_recovery.h`、三崩溃点推导表与锁序图、F01/F02/F03/F06/F07/F08 验收清单与 F02 因果链节选、F08 首末资源快照，以及 Ctrl-2 对照分析与多队列扩展设计。
+提交 `kernel/include/blk_recovery.h` 的修改及三级自测记录，附三处故障推演表、锁序图、F01 至 F03 和 F06 至 F08 的运行清单、F02 事件节选及 F08 首末资源快照。对照部分附 Ctrl-2 的 CSV、SVG 和分析，标明运行条件、预测与实测不符之处。
 
-| 评分项 | 分值 | 验收标准 |
-| --- | :---: | --- |
-| L1 过滤过期与伪造回执 | 20 | `valid_completion` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L2 发布与回收跨核确认 | 20 | `tlb_publish` 和 `tlb_pending` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| L3 重建在途请求 | 20 | `blk_dispatch` 通过对应自测（12 分），完成本级分析或新增反例（8 分） |
-| 系统验收 | 24 | F01、F02、F03 恢复，F06 拒收，F07 隔离，F08 双核 30 轮，提交运行清单及原始证据 |
-| 对照与迁移 | 16 | 完成 Ctrl-2，解释实测结果、限制与迁移方案 |
+- **分级实现 60 分。** 基础、进阶、挑战各 20 分，每级自测 12 分，分析或新增反例 8 分。
+- **系统验收 24 分。** 逐项给出运行结果、原始证据及其位置。
+- **对照与迁移 16 分。** 解读组间差异，说明限制并完成迁移设计。
 
----
-
-## 6. 与现有实验相比的完善性与创新点
-
-- **把多核 TLB 击落与硬件 DMA 生命周期真正结合到实战容错**：传统虚存实验多停留在单核页表映射或进程 `fork` 的 COW，本实验首次在 xv6 上把 `uvmunmap` → SMP 全核 `sfence.vma` 确认 → 硬件复位读回确认 → 页池释放/永久隔离完整串接，并用 F07 明确演示“无法确认时宁可隔离 3 页也不冒 Use-After-Free 风险”的工程底线。
-- **零改 QEMU 实现确定性在途 NBD 截停验证**：通过纯 Python 标准库 NBD 后端精准截停指定 LBA 的真实在途写，克服了传统客体模拟故障难以复现真实硬件在途竞态的痛点。
-- **三策略受控对照（Ctrl-2）与 30 轮多核泄漏计量（F08）**：将恢复窗口（ms）、在途透明性与长期资源稳态（页/进程/缓存/隔离页）全部量化，形成可复现的系统工程证据链。
+文档许可　[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
